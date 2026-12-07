@@ -11,6 +11,6 @@ Status: governance bootstrap, NOT a production acceptance or verification of a d
 - [Finance pilot](domains/finance/vendor-bill-posting.json): deliberately unverified candidate rule pack for #131 / PR #136.
 - [Runtime runbook](RUNTIME.md): conservative VM02 orchestration and handoff.
 
-Run from repository root: `python3 scripts/validate-knowledge-factory.py`. The validator verifies registry consistency and rejects unsupported maturity claims; it does not certify domain correctness, application security, or operational readiness. A separate human acceptance decision is required.
+Run from repository root: `python3 scripts/validate-knowledge-factory.py`. Run negative contracts with `python3 scripts/test-knowledge-factory.py`. The Wave 0 validator checks registry consistency and unverified domain-pack references, rejects every maturity promotion (even with apparently valid metadata), and is not a release gate. CI checks PR head and synthetic integration separately and logs their actual SHAs. It does not certify domain correctness, application security, or operational readiness. A separate human acceptance decision is required.
 
 First release profile is proposed as multi-unit private K-12 foundations, with Campus as a subsequent edition and other capabilities opt-in. All existing modules remain in scope for inventory and development. This change does not enable/disable modules or alter application code, schema, permissions, or deployment.

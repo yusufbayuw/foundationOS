@@ -4,6 +4,7 @@ on:
     paths:
       - 'docs/knowledge-factory/**'
       - 'scripts/validate-knowledge-factory.py'
+      - 'scripts/test-knowledge-factory.py'
       - 'modules_statuses.json'
       - 'Modules/**'
       - '.github/workflows/knowledge-factory.yml'
@@ -12,8 +13,24 @@ permissions:
   contents: read
 jobs:
   validate:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [head, integration]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Validate registry and evidence metadata
+        with:
+          ref: ${{ matrix.target == 'head' && github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Verify checkout identity
+        env:
+          EXPECTED_SHA: ${{ matrix.target == 'head' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          actual=$(git rev-parse HEAD)
+          echo "Target: ${{ matrix.target }}; checkout: $actual; expected: $EXPECTED_SHA"
+          test "$actual" = "$EXPECTED_SHA"
+      - name: Validate Wave 0 registry and candidate packs
         run: python3 scripts/validate-knowledge-factory.py
+      - name: Negative contract tests
+        run: python3 scripts/test-knowledge-factory.py

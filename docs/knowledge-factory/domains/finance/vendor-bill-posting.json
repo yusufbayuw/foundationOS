@@ -62,25 +62,37 @@
       "id": "FIN-GP-001",
       "type": "positive",
       "input": "Synthetic approved equipment acquisition on credit, IDR 10,000,000, no tax, assumed capitalization",
-      "expected": "Illustrative debit equipment 10,000,000 and credit accounts payable 10,000,000; actual chart of accounts and recognition require approval."
+      "expected": "Illustrative debit equipment 10,000,000 and credit accounts payable 10,000,000; actual chart of accounts and recognition require approval.",
+      "rule_ids": [
+        "FIN-JRN-001"
+      ]
     },
     {
       "id": "FIN-NG-001",
       "type": "negative",
       "input": "Vendor bill journal without ledger lines",
-      "expected": "Reject posting; no final status or partial ledger writes."
+      "expected": "Reject posting; no final status or partial ledger writes.",
+      "rule_ids": [
+        "FIN-JRN-001"
+      ]
     },
     {
       "id": "FIN-NG-002",
       "type": "negative",
       "input": "Unauthorized actor or tenant B bill accessed by tenant A",
-      "expected": "Deny without data leakage or writes."
+      "expected": "Deny without data leakage or writes.",
+      "rule_ids": [
+        "FIN-JRN-002"
+      ]
     },
     {
       "id": "FIN-NG-003",
       "type": "negative",
       "input": "Duplicate posting or transaction failure",
-      "expected": "No duplicate or partial ledger; preserve auditable consistent state."
+      "expected": "No duplicate or partial ledger; preserve auditable consistent state.",
+      "rule_ids": [
+        "FIN-JRN-002"
+      ]
     }
   ],
   "acceptance": "Independent source research, process-owner approval, review PR #136 exact head, compare main, reproduce tests and confirm no weakened security/CI. No accounting certification claimed."

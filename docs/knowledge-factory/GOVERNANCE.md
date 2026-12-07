@@ -7,6 +7,8 @@ Product owner approves scope, institutional policy, high-impact exceptions and p
 Each task must have one existing issue (or a new issue only if demonstrably absent), baseline SHA, assigned role, scope/path allowlist, inputs and approved source IDs, rule IDs and risk, expected outputs, reproducible tests, blocker conditions and explicit stop point. Worker checks existing PRs and active leases, uses one isolated worktree/branch, never pushes main, never force pushes, never merges/deploys. Record job/run ID, exact head, changed files, command exit codes, evidence paths, discrepancies, next action and stop status in issue/PR (sanitized). Independent reviewer cannot self-approve; if only one account is accessible, request an independent review session or human review and mark unavailable reviewers BLOCKED.
 
 ## Gates (fail closed)
+
+**Wave 0 enforcement:** only L0/UNVERIFIED/UNASSESSED is accepted, and candidate packs cannot claim verification. Higher levels below are target contracts, not executable approval mechanisms. A future separately reviewed implementation must bind evidence to module, gate, candidate SHA and independent reviewer, authenticate human process-owner and release-authority sign-offs and enforce relevant P0/CI/recovery checks before enabling any promotion.
 - L0 structural: manifest + directory only.
 - L1 knowledge verified: authoritative current sources, jurisdiction/applicability, rule IDs, decision table, disagreements resolved and owner acceptance; evidence must point to reviewed records.
 - L2 business complete: approved scenarios incl. exception, cancellation/reversal and invalid transitions; tests independently derived from rules and passing for exact SHA.
