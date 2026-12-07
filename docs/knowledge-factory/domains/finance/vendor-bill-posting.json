@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "pack_id": "FIN-VENDOR-BILL-001",
+  "scope": "Generic candidate for private Indonesian education ERP; specific accounting basis and policy not yet confirmed",
+  "status": "UNVERIFIED",
+  "issues": [
+    131
+  ],
+  "existing_prs": [
+    136,
+    95
+  ],
+  "sources": [
+    {
+      "id": "ASIS-131",
+      "kind": "AS_IS",
+      "locator": "https://github.com/yusufbayuw/foundationOS/issues/131",
+      "status": "REPORTED_NOT_REPRODUCED"
+    },
+    {
+      "id": "ASIS-136",
+      "kind": "AS_IS",
+      "locator": "https://github.com/yusufbayuw/foundationOS/pull/136",
+      "status": "REVIEW_REQUIRED"
+    },
+    {
+      "id": "FIN-EXT-001",
+      "kind": "STANDARD",
+      "publisher": "Ikatan Akuntan Indonesia",
+      "locator": "https://web.iaiglobal.or.id/",
+      "status": "CANDIDATE_ONLY",
+      "note": "Find applicable primary accounting framework and exact clauses; do not treat homepage as normative evidence."
+    }
+  ],
+  "rules": [
+    {
+      "id": "FIN-JRN-001",
+      "status": "CANDIDATE",
+      "classification": "DESIGN",
+      "source_ids": [
+        "ASIS-131",
+        "ASIS-136"
+      ],
+      "statement": "A vendor-bill posting must contain valid non-empty journal lines and satisfy the approved accounting policy; equality of zero debit/credit is not sufficient.",
+      "open_questions": [
+        "Which accounting basis and account mapping apply?",
+        "Which transaction types legitimately permit zero amount without posting?"
+      ]
+    },
+    {
+      "id": "FIN-JRN-002",
+      "status": "CANDIDATE",
+      "classification": "DESIGN",
+      "source_ids": [
+        "ASIS-131"
+      ],
+      "statement": "Posting must enforce authorization, tenant boundary and atomic/idempotent ledger creation; failure must not mark an empty journal posted."
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "FIN-GP-001",
+      "type": "positive",
+      "input": "Synthetic approved equipment acquisition on credit, IDR 10,000,000, no tax, assumed capitalization",
+      "expected": "Illustrative debit equipment 10,000,000 and credit accounts payable 10,000,000; actual chart of accounts and recognition require approval."
+    },
+    {
+      "id": "FIN-NG-001",
+      "type": "negative",
+      "input": "Vendor bill journal without ledger lines",
+      "expected": "Reject posting; no final status or partial ledger writes."
+    },
+    {
+      "id": "FIN-NG-002",
+      "type": "negative",
+      "input": "Unauthorized actor or tenant B bill accessed by tenant A",
+      "expected": "Deny without data leakage or writes."
+    },
+    {
+      "id": "FIN-NG-003",
+      "type": "negative",
+      "input": "Duplicate posting or transaction failure",
+      "expected": "No duplicate or partial ledger; preserve auditable consistent state."
+    }
+  ],
+  "acceptance": "Independent source research, process-owner approval, review PR #136 exact head, compare main, reproduce tests and confirm no weakened security/CI. No accounting certification claimed."
+}

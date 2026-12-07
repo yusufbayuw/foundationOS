@@ -1,0 +1,1097 @@
+{
+  "schema_version": 1,
+  "baseline_sha": "d66f95fd659c439a8b6aa146099eb9429f59b34a",
+  "as_of": "2026-12-07",
+  "scope": "All enabled module manifest entries; proposed workflow and role assignments, not claims of functionality",
+  "maturity_levels": [
+    "L0_STRUCTURAL",
+    "L1_KNOWLEDGE_VERIFIED",
+    "L2_BUSINESS_COMPLETE",
+    "L3_INTEGRATION_COMPLETE",
+    "L4_OPERATIONALLY_VERIFIED",
+    "L5_PRODUCTION_READY"
+  ],
+  "modules": [
+    {
+      "module": "Core",
+      "wave": 1,
+      "domain_owner": "governance",
+      "risk": "high",
+      "golden_path": "tenant onboarding → organization → membership → permission revocation → audit",
+      "release_issue": 81,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Core"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Global",
+      "wave": 1,
+      "domain_owner": "governance",
+      "risk": "medium",
+      "golden_path": "reference import → deduplication → tenant-safe selection → update",
+      "release_issue": 81,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Global"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Workflow",
+      "wave": 1,
+      "domain_owner": "analyst",
+      "risk": "high",
+      "golden_path": "definition → publish → request → approval/revision/rejection → closure and audit",
+      "release_issue": 81,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Workflow"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Monitoring",
+      "wave": 1,
+      "domain_owner": "security",
+      "risk": "high",
+      "golden_path": "activity → attributable audit event → scoped investigation → retention",
+      "release_issue": 81,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Monitoring"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Employee",
+      "wave": 1,
+      "domain_owner": "hr",
+      "risk": "high",
+      "golden_path": "employee lifecycle → contract → leave/attendance → approved payroll → ledger",
+      "release_issue": 81,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Employee"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Finance",
+      "wave": 1,
+      "domain_owner": "accounting",
+      "risk": "high",
+      "golden_path": "budget → invoice/vendor bill → payment → posting → reconciliation → reversal/close",
+      "release_issue": 81,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Finance"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "School",
+      "wave": 2,
+      "domain_owner": "k12",
+      "risk": "high",
+      "golden_path": "enrollment → placement → attendance and assessment → approved report card",
+      "release_issue": 82,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/School"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Campus",
+      "wave": 2,
+      "domain_owner": "highered",
+      "risk": "high",
+      "golden_path": "student registration → study plan → assessment → transcript/graduation",
+      "release_issue": 82,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Campus"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Enrollment",
+      "wave": 2,
+      "domain_owner": "k12",
+      "risk": "high",
+      "golden_path": "application → validation → selection → acceptance → student and billing",
+      "release_issue": 82,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Enrollment"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Exam",
+      "wave": 2,
+      "domain_owner": "assessment",
+      "risk": "high",
+      "golden_path": "exam setup → authorized attempt → scoring → moderation → publication",
+      "release_issue": 82,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Exam"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Library",
+      "wave": 2,
+      "domain_owner": "library",
+      "risk": "medium",
+      "golden_path": "catalog → accession → circulation → return/fine → stock check",
+      "release_issue": 82,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Library"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "EducationQa",
+      "wave": 2,
+      "domain_owner": "quality",
+      "risk": "high",
+      "golden_path": "standard → indicator → evidence → evaluation → corrective action",
+      "release_issue": 82,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/EducationQa"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Counseling",
+      "wave": 2,
+      "domain_owner": "counseling",
+      "risk": "high",
+      "golden_path": "referral → restricted case record → follow-up → controlled closure",
+      "release_issue": 82,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Counseling"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Clinic",
+      "wave": 2,
+      "domain_owner": "health",
+      "risk": "high",
+      "golden_path": "visit → restricted encounter → authorized follow-up → retention",
+      "release_issue": 82,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Clinic"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Procurement",
+      "wave": 3,
+      "domain_owner": "procurement",
+      "risk": "high",
+      "golden_path": "requisition → approval → sourcing → PO → receipt → matched bill → ledger",
+      "release_issue": 83,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Procurement"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Inventory",
+      "wave": 3,
+      "domain_owner": "inventory",
+      "risk": "high",
+      "golden_path": "receipt → valuation → issue/transfer → reconciliation → adjustment",
+      "release_issue": 83,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Inventory"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Asset",
+      "wave": 3,
+      "domain_owner": "asset",
+      "risk": "high",
+      "golden_path": "acquisition → capitalization → assignment → depreciation → disposal",
+      "release_issue": 83,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Asset"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Facility",
+      "wave": 3,
+      "domain_owner": "facility",
+      "risk": "medium",
+      "golden_path": "request → assessment → authorization → work order → verification → closure",
+      "release_issue": 83,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Facility"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Helpdesk",
+      "wave": 3,
+      "domain_owner": "facility",
+      "risk": "medium",
+      "golden_path": "ticket → triage → assignment → SLA → resolution → reopen/close",
+      "release_issue": 83,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Helpdesk"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "ItOps",
+      "wave": 3,
+      "domain_owner": "ops",
+      "risk": "high",
+      "golden_path": "asset/service registration → incident → recovery → evidence and review",
+      "release_issue": 83,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/ItOps"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Transport",
+      "wave": 3,
+      "domain_owner": "facility",
+      "risk": "medium",
+      "golden_path": "route/vehicle assignment → reservation → journey → exception → close",
+      "release_issue": 83,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Transport"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "EOffice",
+      "wave": 3,
+      "domain_owner": "governance",
+      "risk": "medium",
+      "golden_path": "correspondence → disposition → approval → issue → archive",
+      "release_issue": 83,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/EOffice"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Dms",
+      "wave": 3,
+      "domain_owner": "legal",
+      "risk": "high",
+      "golden_path": "document capture → classification → approval → controlled access → retention/disposal",
+      "release_issue": 83,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Dms"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Sales",
+      "wave": 3,
+      "domain_owner": "business",
+      "risk": "high",
+      "golden_path": "order → price/tax → fulfillment → payment → journal → refund",
+      "release_issue": 83,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Sales"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Cafeteria",
+      "wave": 3,
+      "domain_owner": "business",
+      "risk": "medium",
+      "golden_path": "menu/stock → sale → payment → reconciliation and waste",
+      "release_issue": 83,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Cafeteria"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Boarding",
+      "wave": 3,
+      "domain_owner": "facility",
+      "risk": "high",
+      "golden_path": "resident placement → occupancy → incident → checkout",
+      "release_issue": 83,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Boarding"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "PhysicalSecurity",
+      "wave": 3,
+      "domain_owner": "security",
+      "risk": "high",
+      "golden_path": "authorized access → incident → escalation → audit and retention",
+      "release_issue": 83,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/PhysicalSecurity"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Ai",
+      "wave": 4,
+      "domain_owner": "architect",
+      "risk": "high",
+      "golden_path": "approved use case → authorized input → evaluated response → review and audit",
+      "release_issue": 84,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Ai"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Alumni",
+      "wave": 4,
+      "domain_owner": "k12",
+      "risk": "medium",
+      "golden_path": "consent → alumni profile → engagement → correction/withdrawal",
+      "release_issue": 84,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Alumni"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Capacity",
+      "wave": 4,
+      "domain_owner": "management",
+      "risk": "medium",
+      "golden_path": "resource forecast → allocation → utilization → variance review",
+      "release_issue": 84,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Capacity"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Cms",
+      "wave": 4,
+      "domain_owner": "business",
+      "risk": "medium",
+      "golden_path": "content draft → review → publication → update/unpublish",
+      "release_issue": 84,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Cms"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Consulting",
+      "wave": 4,
+      "domain_owner": "business",
+      "risk": "medium",
+      "golden_path": "engagement → scope → delivery → billing → closure",
+      "release_issue": 84,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Consulting"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Donation",
+      "wave": 4,
+      "domain_owner": "accounting",
+      "risk": "high",
+      "golden_path": "campaign → donation → receipt → restriction tracking → reporting",
+      "release_issue": 84,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Donation"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Event",
+      "wave": 4,
+      "domain_owner": "governance",
+      "risk": "medium",
+      "golden_path": "event → registration → attendance → settlement → evaluation",
+      "release_issue": 84,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Event"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "InternalAudit",
+      "wave": 4,
+      "domain_owner": "risk",
+      "risk": "high",
+      "golden_path": "audit plan → evidence → finding → action → independent verification",
+      "release_issue": 84,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/InternalAudit"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "IsoCompliance",
+      "wave": 4,
+      "domain_owner": "quality",
+      "risk": "high",
+      "golden_path": "controlled requirement → evidence → audit → nonconformity → corrective action",
+      "release_issue": 84,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/IsoCompliance"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "KpiEnterprise",
+      "wave": 4,
+      "domain_owner": "management",
+      "risk": "medium",
+      "golden_path": "indicator definition → baseline → measurement → review → action",
+      "release_issue": 84,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/KpiEnterprise"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Legal",
+      "wave": 4,
+      "domain_owner": "legal",
+      "risk": "high",
+      "golden_path": "agreement draft → review → authorization → execution → expiry/retention",
+      "release_issue": 84,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Legal"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Marketplace",
+      "wave": 4,
+      "domain_owner": "business",
+      "risk": "high",
+      "golden_path": "listing → order → payment → fulfillment → refund and settlement",
+      "release_issue": 84,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Marketplace"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Member",
+      "wave": 4,
+      "domain_owner": "governance",
+      "risk": "medium",
+      "golden_path": "membership → eligibility → activation → renewal/termination",
+      "release_issue": 84,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Member"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "MerchOrder",
+      "wave": 4,
+      "domain_owner": "business",
+      "risk": "medium",
+      "golden_path": "order → stock allocation → payment → delivery → reconciliation",
+      "release_issue": 84,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/MerchOrder"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Messaging",
+      "wave": 4,
+      "domain_owner": "privacy",
+      "risk": "high",
+      "golden_path": "authorized audience → consent/preferences → delivery → failure/retry → audit",
+      "release_issue": 84,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Messaging"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Printing",
+      "wave": 4,
+      "domain_owner": "facility",
+      "risk": "medium",
+      "golden_path": "print request → quota/approval → execution → cost/accounting → closure",
+      "release_issue": 84,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Printing"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Property",
+      "wave": 4,
+      "domain_owner": "asset",
+      "risk": "high",
+      "golden_path": "property register → occupancy/lease → invoicing → maintenance → termination",
+      "release_issue": 84,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Property"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Risk",
+      "wave": 4,
+      "domain_owner": "risk",
+      "risk": "high",
+      "golden_path": "risk identification → assessment → treatment → review → escalation",
+      "release_issue": 84,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Risk"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Training",
+      "wave": 4,
+      "domain_owner": "hr",
+      "risk": "medium",
+      "golden_path": "need → enrollment → attendance → competency evaluation → record",
+      "release_issue": 84,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Training"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    },
+    {
+      "module": "Voucher",
+      "wave": 4,
+      "domain_owner": "business",
+      "risk": "high",
+      "golden_path": "issuance → eligibility → redemption → expiry/revocation → reconciliation",
+      "release_issue": 84,
+      "human_process_owner": null,
+      "knowledge_status": "UNVERIFIED",
+      "implementation_status": "UNASSESSED",
+      "maturity": "L0_STRUCTURAL",
+      "evidence": {
+        "structure": [
+          "modules_statuses.json",
+          "Modules/Voucher"
+        ],
+        "knowledge": [],
+        "business": [],
+        "integration": [],
+        "operational": [],
+        "release": []
+      }
+    }
+  ]
+}
