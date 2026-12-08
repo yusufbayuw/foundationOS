@@ -2,6 +2,7 @@
 
 namespace Tests\Workflow;
 
+use App\Support\CurrentTenant;
 use Illuminate\Database\ClassMorphViolationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -26,6 +27,7 @@ use Modules\Workflow\Contracts\WorkflowAssigneeResolver;
 use Modules\Workflow\Contracts\WorkflowDynamicAssigneeResolver;
 use Modules\Workflow\Contracts\WorkflowInstanceStarter;
 use Modules\Workflow\Enums\WorkflowDefinitionStatus;
+use Modules\Workflow\Exceptions\WorkflowAuthorizationException;
 use Modules\Workflow\Exceptions\WorkflowConfigurationException;
 use Modules\Workflow\Models\Workflow;
 use Modules\Workflow\Models\WorkflowInstance;
@@ -83,6 +85,43 @@ class WorkflowGuardrailsTest extends TestCase
             $this->assertSame($subjectClass, Model::getActualClassNameForMorph($alias));
             $this->assertSame($alias, (new $subjectClass)->getMorphClass());
         }
+
+        // Registered subject types still require a matching definition and tenant.
+        $foreignUser = User::factory()->create();
+        $foreignTenant = Tenant::query()->create([
+            'uuid' => (string) Str::uuid(),
+            'code' => 'foreign-'.Str::lower(Str::random(6)),
+            'name' => 'Foreign Tenant',
+            'subscription_plan_id' => $tenant->subscription_plan_id,
+            'created_by' => $foreignUser->id,
+        ]);
+        $foreignRequisition = $this->makePurchaseRequisition($foreignTenant, $foreignUser, 5000000);
+        $instanceCount = WorkflowInstance::query()->count();
+        $starter = app(WorkflowInstanceStarter::class);
+
+        foreach ([
+            [$foreignRequisition, WorkflowAuthorizationException::class, 'Workflow subject is outside the workflow tenant or is not persisted.'],
+            [$organization, WorkflowConfigurationException::class, 'Workflow subject does not match the definition.'],
+            [$foreignRequisition->replicate(), WorkflowAuthorizationException::class, 'Workflow subject is outside the workflow tenant or is not persisted.'],
+        ] as [$invalidSubject, $exceptionClass, $message]) {
+            try {
+                $starter->start($workflow, $requester, [], $invalidSubject, $requester);
+                $this->fail('An invalid workflow subject was accepted.');
+            } catch (WorkflowAuthorizationException|WorkflowConfigurationException $exception) {
+                $this->assertInstanceOf($exceptionClass, $exception);
+                $this->assertSame($message, $exception->getMessage());
+            }
+            $this->assertSame($instanceCount, WorkflowInstance::query()->count());
+        }
+
+        try {
+            app(CurrentTenant::class)->forTenant($foreignTenant, fn () => $starter->start($workflow, $requester, [], $requisition, $requester));
+            $this->fail('A workflow from another active tenant was accepted.');
+        } catch (WorkflowAuthorizationException $exception) {
+            $this->assertSame('Workflow is outside the active tenant.', $exception->getMessage());
+        }
+        $this->assertSame($instanceCount, WorkflowInstance::query()->count());
+        $this->assertSame('draft', $foreignRequisition->fresh()->status);
 
         // Unknown model classes must not get a persisted workflow instance.
         $unregistered = SubscriptionPlan::query()->findOrFail($tenant->subscription_plan_id);
