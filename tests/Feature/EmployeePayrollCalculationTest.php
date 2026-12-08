@@ -103,6 +103,63 @@ class EmployeePayrollCalculationTest extends TestCase
         $this->assertSame(1, $slip->absent_days);
         $this->assertEqualsWithDelta(2, (float) $slip->overtime_hours, 0.01);
         $this->assertSame(3, SalarySlipComponent::query()->where('salary_slip_id', $slip->id)->count());
+
+        // A draft recalculation refreshes the base salary and replaces its lines.
+        $employee->update(['basic_salary' => 6_000_000]);
+        $recalculated = app(PayrollCalculationService::class)->calculate($employee, 5, 2026);
+        $this->assertSame($slip->id, $recalculated->id);
+        $this->assertEqualsWithDelta(6_000_000, (float) $recalculated->basic_salary, 0.01);
+        $this->assertEqualsWithDelta(6_300_000, (float) $recalculated->net_salary, 0.01);
+        $this->assertSame(3, SalarySlipComponent::query()->where('salary_slip_id', $slip->id)->count());
+    }
+
+    public function test_finalized_salary_slip_cannot_be_recalculated_or_lose_its_components(): void
+    {
+        [$tenant, $organization, $employee] = $this->makeEmployee('payroll-finalized-guard');
+
+        PayrollComponent::query()->create([
+            'tenant_id' => $tenant->id,
+            'organization_id' => $organization->id,
+            'code' => 'ALLOWANCE',
+            'name' => 'Allowance',
+            'type' => 'earning',
+            'calculation_type' => 'fixed',
+            'amount' => 300000,
+            'is_active' => true,
+        ]);
+
+        $slip = app(PayrollCalculationService::class)->calculate($employee, 5, 2026);
+        $components = SalarySlipComponent::query()->where('salary_slip_id', $slip->id)->get()->modelKeys();
+        $employee->update(['basic_salary' => 7_000_000]);
+
+        foreach (['approved', 'paid', 'cancelled'] as $status) {
+            $slip->update(['status' => $status]);
+            try {
+                app(PayrollCalculationService::class)->calculate($employee, 5, 2026);
+                $this->fail('A finalized salary slip must not be recalculated.');
+            } catch (RuntimeException $exception) {
+                $this->assertStringContainsString('Only draft salary slips', $exception->getMessage());
+            }
+            $this->assertSame($status, $slip->fresh()->status);
+            $this->assertEqualsWithDelta(5_300_000, (float) $slip->fresh()->total_earnings, 0.01);
+            $this->assertSame($components, SalarySlipComponent::query()->where('salary_slip_id', $slip->id)->get()->modelKeys());
+            $this->assertSame(1, SalarySlip::query()->where('employee_id', $employee->id)->count());
+        }
+
+        // An approved model cached before cancellation must not authorize payment.
+        $slip->update(['status' => 'approved']);
+        $staleApproved = $slip->fresh();
+        $slip->update(['status' => 'cancelled']);
+        try {
+            app(SalarySlipPaymentService::class)->markAsPaid($staleApproved, '2026-05-31 10:00:00', 'bank');
+            $this->fail('A cancelled salary slip must not be marked as paid.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->assertSame('Only approved salary slips can be marked as paid.', $exception->getMessage());
+        }
+        $this->assertSame('cancelled', $slip->fresh()->status);
+        $this->assertNull($slip->fresh()->paid_at);
+        $this->assertNull($slip->fresh()->journal_entry_id);
+        $this->assertSame(0, JournalEntry::query()->where('tenant_id', $tenant->id)->count());
     }
 
     public function test_generate_payroll_dry_run_does_not_persist_salary_slips(): void
@@ -179,6 +236,15 @@ class EmployeePayrollCalculationTest extends TestCase
         $this->assertEqualsWithDelta(5_500_000, (float) $journal->total_debit, 0.01);
         $this->assertEqualsWithDelta(5_500_000, (float) $journal->total_credit, 0.01);
         $this->assertSame($journal->id, $slip->fresh()->journal_entry_id);
+
+        // A retry, even with an old approved model, preserves the first payment.
+        $retryJournal = app(SalarySlipPaymentService::class)->markAsPaid($slip, '2026-06-01 13:00:00', 'cash');
+        $this->assertSame($journal->id, $retryJournal->id);
+        $this->assertSame('paid', $slip->fresh()->status);
+        $this->assertSame('bank', $slip->fresh()->paid_via);
+        $this->assertSame('2026-05-31 10:00:00', $slip->fresh()->paid_at->format('Y-m-d H:i:s'));
+        $this->assertSame(1, JournalEntry::query()->where('tenant_id', $tenant->id)->count());
+        $this->assertSame(3, JournalEntryLine::query()->where('journal_entry_id', $journal->id)->count());
 
         $this->assertDatabaseHas(JournalEntryLine::class, [
             'journal_entry_id' => $journal->id,
