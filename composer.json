@@ -137,6 +137,7 @@
             "vendor/bin/phpstan analyse --memory-limit=1G --generate-baseline"
         ],
         "post-autoload-dump": [
+            "@php scripts/compat/patch-coolsam-widget.php",
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
             "@php artisan package:discover --ansi",
             "@php artisan filament:upgrade"

@@ -2,20 +2,31 @@
 
 namespace Tests\Workflow;
 
+use Illuminate\Database\ClassMorphViolationException;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Modules\Campus\Models\Thesis;
 use Modules\Core\Models\Organization;
 use Modules\Core\Models\SubscriptionPlan;
 use Modules\Core\Models\Tenant;
 use Modules\Core\Models\TenantRole;
 use Modules\Core\Models\User;
 use Modules\Core\Models\UserTenantRole;
+use Modules\Employee\Models\LeaveRequest;
+use Modules\Employee\Models\SalarySlip;
+use Modules\Finance\Models\Budget;
+use Modules\Inventory\Models\StockAdjustment;
+use Modules\Procurement\Models\PurchaseOrder;
 use Modules\Procurement\Models\PurchaseRequisition;
+use Modules\School\Models\StudentGrade;
 use Modules\Workflow\Contracts\WorkflowAssigneeResolver;
 use Modules\Workflow\Contracts\WorkflowDynamicAssigneeResolver;
 use Modules\Workflow\Contracts\WorkflowInstanceStarter;
 use Modules\Workflow\Enums\WorkflowDefinitionStatus;
+use Modules\Workflow\Exceptions\WorkflowConfigurationException;
 use Modules\Workflow\Models\Workflow;
 use Modules\Workflow\Models\WorkflowInstance;
 use Modules\Workflow\Models\WorkflowStep;
@@ -55,6 +66,37 @@ class WorkflowGuardrailsTest extends TestCase
 
         $this->assertCount(1, $resolvedUsers);
         $this->assertTrue($resolvedUsers->first()->is($resolverTarget));
+
+        // Existing FQCN records and newly created workflow instances remain readable.
+        $this->assertSame(PurchaseRequisition::class, $instance->subject_type);
+        $this->assertTrue($instance->fresh(['subject'])->subject->is($requisition));
+        $this->assertTrue($instance->fresh()->subject->is($requisition));
+        $this->assertTrue($requisition->workflowInstances()->whereKey($instance->id)->exists());
+        $this->assertSame('submitted', $requisition->fresh()->status);
+        $this->assertTrue(Relation::requiresMorphMap());
+
+        foreach ([PurchaseRequisition::class, LeaveRequest::class, SalarySlip::class, StudentGrade::class, Thesis::class, Budget::class, StockAdjustment::class, PurchaseOrder::class] as $subjectClass) {
+            $this->assertSame($subjectClass, Model::getActualClassNameForMorph($subjectClass));
+        }
+
+        foreach (['budget' => Budget::class, 'stock_adjustment' => StockAdjustment::class, 'purchase_order' => PurchaseOrder::class] as $alias => $subjectClass) {
+            $this->assertSame($subjectClass, Model::getActualClassNameForMorph($alias));
+            $this->assertSame($alias, (new $subjectClass)->getMorphClass());
+        }
+
+        // Unknown model classes must not get a persisted workflow instance.
+        $unregistered = SubscriptionPlan::query()->findOrFail($tenant->subscription_plan_id);
+        $count = WorkflowInstance::query()->count();
+        try {
+            app(WorkflowInstanceStarter::class)->start($workflow, $requester, [], $unregistered, $requester);
+            $this->fail('An unregistered workflow subject was accepted.');
+        } catch (WorkflowConfigurationException $exception) {
+            $this->assertSame('Workflow subject type is not registered.', $exception->getMessage());
+        }
+        $this->assertSame($count, WorkflowInstance::query()->count());
+
+        $this->expectException(ClassMorphViolationException::class);
+        Model::getActualClassNameForMorph(SubscriptionPlan::class);
     }
 
     public function test_procurement_setup_command_rejects_approver_outside_tenant_scope(): void
