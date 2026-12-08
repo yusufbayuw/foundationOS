@@ -3,12 +3,14 @@
 namespace Tests\Workflow;
 
 use App\Support\CurrentTenant;
+use Filament\Facades\Filament;
 use Illuminate\Database\ClassMorphViolationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Livewire\Livewire;
 use Modules\Campus\Models\Thesis;
 use Modules\Core\Models\Organization;
 use Modules\Core\Models\SubscriptionPlan;
@@ -18,8 +20,13 @@ use Modules\Core\Models\User;
 use Modules\Core\Models\UserTenantRole;
 use Modules\Employee\Models\LeaveRequest;
 use Modules\Employee\Models\SalarySlip;
+use Modules\Finance\Filament\Resources\Budgets\Pages\ViewBudget;
+use Modules\Finance\Filament\Resources\Budgets\RelationManagers\WorkflowInstancesRelationManager;
 use Modules\Finance\Models\Budget;
+use Modules\Finance\Models\ChartOfAccount;
+use Modules\Inventory\Enums\StockAdjustmentReason;
 use Modules\Inventory\Models\StockAdjustment;
+use Modules\Inventory\Models\Warehouse;
 use Modules\Procurement\Models\PurchaseOrder;
 use Modules\Procurement\Models\PurchaseRequisition;
 use Modules\School\Models\StudentGrade;
@@ -27,11 +34,14 @@ use Modules\Workflow\Contracts\WorkflowAssigneeResolver;
 use Modules\Workflow\Contracts\WorkflowDynamicAssigneeResolver;
 use Modules\Workflow\Contracts\WorkflowInstanceStarter;
 use Modules\Workflow\Enums\WorkflowDefinitionStatus;
+use Modules\Workflow\Events\WorkflowStarted;
 use Modules\Workflow\Exceptions\WorkflowAuthorizationException;
 use Modules\Workflow\Exceptions\WorkflowConfigurationException;
+use Modules\Workflow\Listeners\RunWorkflowAutomatedActions;
 use Modules\Workflow\Models\Workflow;
 use Modules\Workflow\Models\WorkflowInstance;
 use Modules\Workflow\Models\WorkflowStep;
+use Modules\Workflow\Services\WorkflowAutomatedActionRunner;
 use Tests\TestCase;
 
 class WorkflowGuardrailsTest extends TestCase
@@ -126,6 +136,31 @@ class WorkflowGuardrailsTest extends TestCase
         $this->assertSame($instanceCount, WorkflowInstance::query()->count());
         $this->assertSame('draft', $foreignRequisition->fresh()->status);
 
+        // Queued automation binds the persisted event tenant, even when a
+        // reused worker/synchronous dispatch has another tenant and team.
+        $observed = [];
+        $runner = $this->createMock(WorkflowAutomatedActionRunner::class);
+        $runner->expects($this->once())->method('run')->willReturnCallback(
+            function (WorkflowInstance $actual, string $trigger, array $context) use (&$observed): void {
+                $observed = [app(CurrentTenant::class)->id(), (int) getPermissionsTeamId(), $actual->getKey(), $trigger, $context['actor_id']];
+            },
+        );
+        $previousTeamId = getPermissionsTeamId();
+
+        try {
+            setPermissionsTeamId($foreignTenant->id);
+            app(CurrentTenant::class)->forTenant($foreignTenant, function () use ($runner, $instance, $requester, $foreignTenant): void {
+                (new RunWorkflowAutomatedActions($runner))->handle(new WorkflowStarted($instance, $requester));
+
+                $this->assertSame($foreignTenant->id, app(CurrentTenant::class)->id());
+                $this->assertSame($foreignTenant->id, (int) getPermissionsTeamId());
+            });
+        } finally {
+            setPermissionsTeamId($previousTeamId);
+        }
+
+        $this->assertSame([$tenant->id, $tenant->id, $instance->id, 'started', $requester->id], $observed);
+
         // Unknown model classes must not get a persisted workflow instance.
         $unregistered = SubscriptionPlan::query()->findOrFail($tenant->subscription_plan_id);
         $count = WorkflowInstance::query()->count();
@@ -139,6 +174,124 @@ class WorkflowGuardrailsTest extends TestCase
 
         $this->expectException(ClassMorphViolationException::class);
         Model::getActualClassNameForMorph(SubscriptionPlan::class);
+    }
+
+    public function test_budget_and_stock_adjustment_show_both_workflow_subject_encodings(): void
+    {
+        [$tenant, $organization, $requester] = $this->makeTenantContext();
+        $account = ChartOfAccount::query()->create([
+            'tenant_id' => $tenant->id,
+            'organization_id' => $organization->id,
+            'code' => '5000',
+            'name' => 'Expense',
+        ]);
+        $budget = Budget::query()->create([
+            'tenant_id' => $tenant->id,
+            'organization_id' => $organization->id,
+            'chart_of_account_id' => $account->id,
+            'fiscal_year' => '2026',
+            'name' => 'Test Budget',
+            'code' => 'BUD-001',
+            'allocated_amount' => 100000,
+            'remaining_amount' => 100000,
+        ]);
+        $warehouse = Warehouse::query()->create([
+            'tenant_id' => $tenant->id,
+            'organization_id' => $organization->id,
+            'code' => 'WH-001',
+            'name' => 'Test Warehouse',
+        ]);
+        $adjustment = StockAdjustment::query()->create([
+            'tenant_id' => $tenant->id,
+            'organization_id' => $organization->id,
+            'warehouse_id' => $warehouse->id,
+            'adjustment_number' => 'ADJ-001',
+            'reason' => StockAdjustmentReason::CountVariance,
+        ]);
+
+        $definition = $this->makeWorkflow($tenant, $organization, $requester);
+        $foreignTenant = Tenant::factory()->create();
+        $foreignDefinition = $definition->replicate();
+        $foreignDefinition->forceFill([
+            'tenant_id' => $foreignTenant->id,
+            'organization_id' => null,
+            'code' => 'foreign-history',
+        ])->save();
+
+        foreach ([$budget, $adjustment] as $subject) {
+            $workflow = $definition->replicate();
+            $workflow->forceFill([
+                'code' => $subject->getMorphClass().'-history',
+                'subject_type' => $subject::class,
+            ])->save();
+
+            $attributes = [
+                'tenant_id' => $tenant->id,
+                'organization_id' => $organization->id,
+                'workflow_id' => $workflow->id,
+                'workflow_version' => 1,
+                'workflow_snapshot' => ['workflow' => ['id' => $workflow->id]],
+                'requester_id' => $requester->id,
+                'subject_id' => $subject->getKey(),
+                'started_at' => now(),
+            ];
+
+            $legacy = WorkflowInstance::query()->create($attributes + [
+                'subject_type' => $subject->getMorphClass(),
+                'status' => 'running',
+            ]);
+            $current = WorkflowInstance::query()->create($attributes + [
+                'subject_type' => $subject::class,
+                'status' => 'completed',
+            ]);
+            // Same numeric subject ID is not sufficient to identify the model.
+            WorkflowInstance::query()->create($attributes + [
+                'subject_type' => PurchaseRequisition::class,
+            ]);
+            WorkflowInstance::withoutTenantScope()->create(array_replace($attributes, [
+                'tenant_id' => $foreignTenant->id,
+                'organization_id' => null,
+                'workflow_id' => $foreignDefinition->id,
+                'subject_type' => $subject::class,
+            ]));
+
+            app(CurrentTenant::class)->forTenant($tenant, function () use ($subject, $legacy, $current): void {
+                $expected = [$legacy->id, $current->id];
+                $this->assertEqualsCanonicalizing($expected, $subject->workflowInstances()->pluck('id')->all());
+                $this->assertEqualsCanonicalizing($expected, $subject->fresh(['workflowInstances'])->workflowInstances->modelKeys());
+                $this->assertSame(2, (int) $subject::query()->withCount('workflowInstances')->findOrFail($subject->getKey())->workflow_instances_count);
+                $this->assertTrue($legacy->fresh(['subject'])->subject->is($subject));
+                $this->assertTrue($current->fresh(['subject'])->subject->is($subject));
+
+                $unsaved = $subject->workflowInstances()->make();
+                $this->assertSame($subject->getKey(), $unsaved->subject_id);
+                $this->assertSame($subject->getMorphClass(), $unsaved->subject_type);
+
+                if ($subject instanceof Budget) {
+                    $actor = User::factory()->superAdmin()->create();
+                    Filament::setCurrentPanel('admin');
+                    $this->actingAs($actor);
+                    Filament::setTenant($subject->tenant);
+
+                    try {
+                        Livewire::withoutLazyLoading()->test(WorkflowInstancesRelationManager::class, [
+                            'ownerRecord' => $subject,
+                            'pageClass' => ViewBudget::class,
+                        ])
+                            ->assertCanSeeTableRecords([$legacy, $current])
+                            ->assertTableActionExists('view');
+
+                        // Only the legacy-encoded instance is running. The
+                        // existing action must open it instead of offering a restart.
+                        Livewire::test(ViewBudget::class, ['record' => $subject->getRouteKey()])
+                            ->assertActionVisible('openWorkflow')
+                            ->assertActionHidden('startWorkflow');
+                    } finally {
+                        Filament::setTenant(null);
+                    }
+                }
+            });
+        }
     }
 
     public function test_procurement_setup_command_rejects_approver_outside_tenant_scope(): void

@@ -138,17 +138,7 @@ parameters:
 			count: 1
 			path: Modules/Employee/app/Filament/Resources/Employees/RelationManagers/DocumentsRelationManager.php
 
-		-
-			message: '#^Call to static method make\(\) on an unknown class Filament\\Tables\\Actions\\ViewAction\.$#'
-			identifier: class.notFound
-			count: 1
-			path: Modules/Employee/app/Filament/Resources/LeaveRequests/RelationManagers/WorkflowInstancesRelationManager.php
 
-		-
-			message: '#^Call to static method make\(\) on an unknown class Filament\\Tables\\Actions\\ViewAction\.$#'
-			identifier: class.notFound
-			count: 1
-			path: Modules/Employee/app/Filament/Resources/SalarySlips/RelationManagers/WorkflowInstancesRelationManager.php
 
 		-
 			message: '#^Call to an undefined method Modules\\Employee\\Http\\Controllers\\SalarySlipController\:\:authorize\(\)\.$#'
@@ -402,11 +392,6 @@ parameters:
 			count: 6
 			path: Modules/Exam/config/exam.php
 
-		-
-			message: '#^Call to static method make\(\) on an unknown class Filament\\Tables\\Actions\\ViewAction\.$#'
-			identifier: class.notFound
-			count: 1
-			path: Modules/Finance/app/Filament/Resources/Budgets/RelationManagers/WorkflowInstancesRelationManager.php
 
 		-
 			message: '#^Call to static method make\(\) on an unknown class Filament\\Tables\\Actions\\CreateAction\.$#'
@@ -704,11 +689,6 @@ parameters:
 			count: 3
 			path: Modules/PhysicalSecurity/app/Filament/Pages/VisitorKioskPage.php
 
-		-
-			message: '#^Call to static method make\(\) on an unknown class Filament\\Tables\\Actions\\ViewAction\.$#'
-			identifier: class.notFound
-			count: 1
-			path: Modules/Procurement/app/Filament/Resources/PurchaseRequisitions/RelationManagers/WorkflowInstancesRelationManager.php
 
 		-
 			message: '#^Access to an undefined property Modules\\Procurement\\Models\\GoodsReceipt\:\:\$status\.$#'
