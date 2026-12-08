@@ -14,7 +14,6 @@ use Modules\Finance\Models\Budget;
 use Modules\Workflow\Contracts\WorkflowInstanceStarter;
 use Modules\Workflow\Contracts\WorkflowResolver;
 use Modules\Workflow\Filament\Resources\WorkflowInstances\WorkflowInstanceResource;
-use Modules\Workflow\Models\WorkflowInstance;
 use Throwable;
 
 class ViewBudget extends ViewRecord
@@ -31,15 +30,11 @@ class ViewBudget extends ViewRecord
                 ->label(FilamentUi::text('Open Active Workflow'))
                 ->icon('heroicon-o-arrow-top-right-on-square')
                 ->color('gray')
-                ->visible(fn (): bool => WorkflowInstance::query()
-                    ->where('subject_type', $this->record::class)
-                    ->where('subject_id', $this->record->getKey())
+                ->visible(fn (): bool => $record->workflowInstances()
                     ->whereIn('status', ['running'])
                     ->exists())
-                ->url(function (): string {
-                    $instance = WorkflowInstance::query()
-                        ->where('subject_type', $this->record::class)
-                        ->where('subject_id', $this->record->getKey())
+                ->url(function () use ($record): string {
+                    $instance = $record->workflowInstances()
                         ->whereIn('status', ['running'])
                         ->latest('started_at')
                         ->firstOrFail();
@@ -51,9 +46,7 @@ class ViewBudget extends ViewRecord
                 ->icon('heroicon-o-play')
                 ->color('primary')
                 ->authorize('update')
-                ->visible(fn (): bool => in_array($record->status, ['draft', 'revision_required'], true) && ! WorkflowInstance::query()
-                    ->where('subject_type', $this->record::class)
-                    ->where('subject_id', $this->record->getKey())
+                ->visible(fn (): bool => in_array($record->status, ['draft', 'revision_required'], true) && ! $record->workflowInstances()
                     ->whereIn('status', ['running'])
                     ->exists())
                 ->action(function (): void {

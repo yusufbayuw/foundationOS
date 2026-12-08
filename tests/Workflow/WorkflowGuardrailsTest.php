@@ -3,12 +3,14 @@
 namespace Tests\Workflow;
 
 use App\Support\CurrentTenant;
+use Filament\Facades\Filament;
 use Illuminate\Database\ClassMorphViolationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Livewire\Livewire;
 use Modules\Campus\Models\Thesis;
 use Modules\Core\Models\Organization;
 use Modules\Core\Models\SubscriptionPlan;
@@ -18,6 +20,8 @@ use Modules\Core\Models\User;
 use Modules\Core\Models\UserTenantRole;
 use Modules\Employee\Models\LeaveRequest;
 use Modules\Employee\Models\SalarySlip;
+use Modules\Finance\Filament\Resources\Budgets\Pages\ViewBudget;
+use Modules\Finance\Filament\Resources\Budgets\RelationManagers\WorkflowInstancesRelationManager;
 use Modules\Finance\Models\Budget;
 use Modules\Finance\Models\ChartOfAccount;
 use Modules\Inventory\Enums\StockAdjustmentReason;
@@ -234,9 +238,11 @@ class WorkflowGuardrailsTest extends TestCase
 
             $legacy = WorkflowInstance::query()->create($attributes + [
                 'subject_type' => $subject->getMorphClass(),
+                'status' => 'running',
             ]);
             $current = WorkflowInstance::query()->create($attributes + [
                 'subject_type' => $subject::class,
+                'status' => 'completed',
             ]);
             // Same numeric subject ID is not sufficient to identify the model.
             WorkflowInstance::query()->create($attributes + [
@@ -260,6 +266,30 @@ class WorkflowGuardrailsTest extends TestCase
                 $unsaved = $subject->workflowInstances()->make();
                 $this->assertSame($subject->getKey(), $unsaved->subject_id);
                 $this->assertSame($subject->getMorphClass(), $unsaved->subject_type);
+
+                if ($subject instanceof Budget) {
+                    $actor = User::factory()->superAdmin()->create();
+                    Filament::setCurrentPanel('admin');
+                    $this->actingAs($actor);
+                    Filament::setTenant($subject->tenant);
+
+                    try {
+                        Livewire::withoutLazyLoading()->test(WorkflowInstancesRelationManager::class, [
+                            'ownerRecord' => $subject,
+                            'pageClass' => ViewBudget::class,
+                        ])
+                            ->assertCanSeeTableRecords([$legacy, $current])
+                            ->assertTableActionExists('view');
+
+                        // Only the legacy-encoded instance is running. The
+                        // existing action must open it instead of offering a restart.
+                        Livewire::test(ViewBudget::class, ['record' => $subject->getRouteKey()])
+                            ->assertActionVisible('openWorkflow')
+                            ->assertActionHidden('startWorkflow');
+                    } finally {
+                        Filament::setTenant(null);
+                    }
+                }
             });
         }
     }
