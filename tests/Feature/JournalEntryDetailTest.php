@@ -77,7 +77,7 @@ class JournalEntryDetailTest extends TestCase
         }
 
         $staleJournal = $journal->fresh();
-        $staleLine = $journal->lines()->firstOrFail();
+        $staleLine = $journal->lines()->where('debit', '>', 0)->firstOrFail();
         $staleLine->update(['description' => 'Editable draft']);
         $this->assertTrue(JournalEntryLineResource::canEdit($staleLine));
         $removed = $journal->lines()->create([
@@ -87,6 +87,48 @@ class JournalEntryDetailTest extends TestCase
             'credit' => 0,
         ]);
         $removed->delete();
+
+        $foreignTenant = Tenant::create([
+            'uuid' => (string) Str::uuid(),
+            'code' => 'journal-detail-foreign',
+            'name' => 'Foreign Tenant',
+        ]);
+        $foreignOrg = Organization::create([
+            'tenant_id' => $foreignTenant->id,
+            'code' => 'journal-detail-foreign-org',
+            'name' => 'Foreign Organization',
+        ]);
+        $foreignAccount = ChartOfAccount::withoutTenantScope()->create([
+            'tenant_id' => $foreignTenant->id,
+            'organization_id' => $foreignOrg->id,
+            'code' => '1000',
+            'name' => 'Foreign Cash',
+        ]);
+
+        try {
+            $journal->lines()->create([
+                'tenant_id' => $tenant->id,
+                'chart_of_account_id' => $foreignAccount->id,
+                'debit' => 1,
+                'credit' => 0,
+            ]);
+            $this->fail('A foreign account must not be accepted.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('same tenant', $exception->getMessage());
+        }
+
+        $this->assertSame(2, $journal->lines()->count());
+        DB::table('journal_entry_lines')->where('id', $staleLine->id)->update(['chart_of_account_id' => $foreignAccount->id]);
+
+        try {
+            app(FinanceControlService::class)->postJournalEntry($journal, $actor);
+            $this->fail('A historical foreign account must not be posted.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('journal tenant', $exception->getMessage());
+        }
+
+        $this->assertFalse($journal->fresh()->is_posted);
+        DB::table('journal_entry_lines')->where('id', $staleLine->id)->update(['chart_of_account_id' => $staleLine->chart_of_account_id]);
 
         // A legacy malformed line might have balanced totals despite being invalid.
         DB::table('journal_entry_lines')->where('id', $staleLine->id)->update(['debit' => 50, 'credit' => 50]);
