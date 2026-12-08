@@ -974,31 +974,32 @@
         },
         {
             "name": "coolsam/modules",
-            "version": "v5.1.0",
+            "version": "v5.3.2",
             "source": {
                 "type": "git",
-                "url": "https://github.com/savannabits/filament-modules.git",
-                "reference": "4bc32eac6524f5e712311dd2f7f1cce3baded980"
+                "url": "https://github.com/coolsam726/filament-modules.git",
+                "reference": "5b7b9957e61297c8300d7f64aa1ccbaefc7f2e6a"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/savannabits/filament-modules/zipball/4bc32eac6524f5e712311dd2f7f1cce3baded980",
-                "reference": "4bc32eac6524f5e712311dd2f7f1cce3baded980",
+                "url": "https://api.github.com/repos/coolsam726/filament-modules/zipball/5b7b9957e61297c8300d7f64aa1ccbaefc7f2e6a",
+                "reference": "5b7b9957e61297c8300d7f64aa1ccbaefc7f2e6a",
                 "shasum": ""
             },
             "require": {
                 "filament/filament": "^4.0|^5.0",
-                "nwidart/laravel-modules": "^11.0|^12.0",
+                "illuminate/contracts": "^11.28|^12.0|^13.0",
+                "nwidart/laravel-modules": "^11.0|^12.0|^13.0",
                 "php": "^8.3",
                 "spatie/laravel-package-tools": "^1.15.0"
             },
             "require-dev": {
                 "barryvdh/laravel-ide-helper": "^3.5",
+                "larastan/larastan": "^3.1.0",
                 "laravel/pint": "^1.0",
-                "nunomaduro/larastan": "^3.1.0",
-                "orchestra/testbench": "^9.12",
-                "pestphp/pest-plugin-laravel": "^3.1",
-                "pestphp/pest-plugin-livewire": "^3.0",
+                "orchestra/testbench": "^9.12|^10.0|^11.0",
+                "pestphp/pest-plugin-laravel": "^3.1|^4.0",
+                "pestphp/pest-plugin-livewire": "^3.0|^4.0",
                 "phpstan/extension-installer": "^1.4.3",
                 "spatie/laravel-ray": "^1.39"
             },
@@ -1030,7 +1031,7 @@
                 }
             ],
             "description": "Organize your Filament Code into modules using nwidart/laravel-modules",
-            "homepage": "https://github.com/savannabits/filament-modules",
+            "homepage": "https://github.com/coolsam726/filament-modules",
             "keywords": [
                 "FilamentModules",
                 "coolsam",
@@ -1038,8 +1039,8 @@
                 "laravel"
             ],
             "support": {
-                "issues": "https://github.com/savannabits/filament-modules/issues",
-                "source": "https://github.com/savannabits/filament-modules"
+                "issues": "https://github.com/coolsam726/filament-modules/issues",
+                "source": "https://github.com/coolsam726/filament-modules"
             },
             "funding": [
                 {
@@ -1047,7 +1048,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-01-26T08:52:19+00:00"
+            "time": "2026-06-13T17:35:35+00:00",
+            "published-time": "2026-06-13T17:37:33+00:00"
         },
         {
             "name": "danharrin/date-format-converter",
@@ -5223,7 +5225,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-03-19T18:16:17+00:00"
+            "time": "2026-03-19T18:16:17+00:00",
+            "published-time": "2026-03-19T18:37:18+00:00"
         },
         {
             "name": "openspout/openspout",
@@ -10131,7 +10134,8 @@
                 "issues": "https://github.com/wikimedia/composer-merge-plugin/issues",
                 "source": "https://github.com/wikimedia/composer-merge-plugin/tree/v2.1.0"
             },
-            "time": "2023-04-15T19:07:00+00:00"
+            "time": "2023-04-15T19:07:00+00:00",
+            "published-time": "2023-04-15T19:09:06+00:00"
         }
     ],
     "packages-dev": [
@@ -10737,7 +10741,8 @@
                 "issues": "https://github.com/laravel/pint/issues",
                 "source": "https://github.com/laravel/pint"
             },
-            "time": "2026-04-20T15:26:14+00:00"
+            "time": "2026-04-20T15:26:14+00:00",
+            "published-time": "2026-04-20T15:27:31+00:00"
         },
         {
             "name": "laravel/roster",
