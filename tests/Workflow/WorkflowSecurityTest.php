@@ -2,6 +2,7 @@
 
 namespace Tests\Workflow;
 
+use App\Support\CurrentTenant;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Notification;
@@ -14,6 +15,8 @@ use Modules\Core\Models\User;
 use Modules\Core\Models\UserTenantRole;
 use Modules\Workflow\Contracts\WorkflowEngine;
 use Modules\Workflow\Contracts\WorkflowInstanceStarter;
+use Modules\Workflow\Enums\WorkflowAssignmentStatus;
+use Modules\Workflow\Enums\WorkflowInstanceStatus;
 use Modules\Workflow\Enums\WorkflowAutomationActionType;
 use Modules\Workflow\Exceptions\WorkflowAuthorizationException;
 use Modules\Workflow\Models\Workflow;
@@ -51,6 +54,82 @@ class WorkflowSecurityTest extends TestCase
             ['approval_note' => 'Attempting an unauthorized action name.'],
             $user,
         );
+    }
+
+    public function test_workflow_actions_require_current_tenant_membership(): void
+    {
+        [$tenant, $organization, $user] = $this->makeTenantContext();
+        $workflow = $this->makeWorkflow($tenant, $organization, $user);
+        $foreignTenant = Tenant::factory()->create();
+        $foreignUser = User::factory()->create();
+        $otherMember = User::factory()->create();
+        $superAdmin = User::factory()->superAdmin()->create();
+        $starter = app(WorkflowInstanceStarter::class);
+        $engine = app(WorkflowEngine::class);
+
+        app(CurrentTenant::class)->forTenant($tenant, function () use ($tenant, $workflow, $user, $foreignUser, $otherMember, $superAdmin, $starter, $engine, $foreignTenant): void {
+            $membership = $user->userTenantRoles()->where('tenant_id', $tenant->id)->firstOrFail();
+            $otherMembership = $membership->replicate();
+            $otherMembership->forceFill(['user_id' => $otherMember->id, 'is_primary' => false])->save();
+
+            $assertDenied = function (callable $operation): void {
+                try {
+                    $operation();
+                    $this->fail('An unauthorized workflow mutation was accepted.');
+                } catch (WorkflowAuthorizationException $exception) {
+                    $this->assertSame('The user does not have active access to the workflow tenant.', $exception->getMessage());
+                }
+            };
+
+            $assertDenied(fn () => $starter->start($workflow, $foreignUser));
+            $assertDenied(fn () => $starter->start($workflow, $user, startedBy: $foreignUser));
+            $this->assertSame(0, WorkflowInstance::query()->count());
+
+            $instance = $starter->start($workflow, $user);
+            $assignment = $instance->assignments()->firstOrFail();
+            $logCount = $instance->logs()->count();
+            $actionData = ['approval_note' => 'Valid approval note.'];
+
+            $assertDenied(fn () => $engine->reassign($assignment, $user, $foreignUser));
+
+            // A persisted pending assignment is not permission after expiry.
+            $membership->update(['expires_at' => now()->subMinute()]);
+            $assertDenied(fn () => $engine->advance($instance, 'approve', $actionData, $user));
+            $assertDenied(fn () => $engine->cancel($instance, $user));
+            $assertDenied(fn () => $engine->returnToStep($instance, (int) $instance->current_step_id, $actionData, $user));
+            $assertDenied(fn () => $starter->start($workflow, $user));
+
+            // A stale model's claimed admin flag must not bypass database authorization.
+            $staleAdmin = clone $user;
+            $staleAdmin->forceFill(['is_super_admin' => true]);
+            $assertDenied(fn () => $engine->cancel($instance, $staleAdmin));
+
+            $membership->update(['expires_at' => null]);
+            $user->update(['status' => 'inactive']);
+            $assertDenied(fn () => $engine->advance($instance, 'approve', $actionData, $user));
+            $user->update(['status' => 'active']);
+
+            $this->assertSame(WorkflowInstanceStatus::Running, $instance->fresh()->status);
+            $this->assertSame(WorkflowAssignmentStatus::Pending, $assignment->fresh()->status);
+            $this->assertSame(1, $instance->assignments()->count());
+            $this->assertSame($logCount, $instance->logs()->count());
+            $this->assertSame(1, WorkflowInstance::query()->count());
+
+            // Keep the existing reassignment and approval path for real tenant members.
+            $replacement = $engine->reassign($assignment, $user, $otherMember);
+            $this->assertSame($otherMember->id, $replacement->assigned_to_id);
+            $this->assertSame(WorkflowAssignmentStatus::Cancelled, $assignment->fresh()->status);
+
+            $completed = $engine->advance($instance, 'approve', $actionData, $otherMember);
+            $this->assertSame(WorkflowInstanceStatus::Completed, $completed->status);
+
+            // Preserve the explicit existing global-superadmin engine exception.
+            $adminInstance = $starter->start($workflow, $superAdmin);
+            $this->assertSame(WorkflowInstanceStatus::Cancelled, $engine->cancel($adminInstance, $superAdmin)->status);
+
+            $this->assertSame($tenant->id, app(CurrentTenant::class)->id());
+            $this->assertFalse(app(CurrentTenant::class)->forTenant($foreignTenant, fn (): bool => WorkflowInstance::query()->whereKey($instance->id)->exists()));
+        });
     }
 
     public function test_automation_dispatch_job_is_blocked_when_not_allowlisted(): void

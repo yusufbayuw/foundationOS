@@ -20,12 +20,14 @@ use Modules\Workflow\Models\Workflow;
 use Modules\Workflow\Models\WorkflowAutomatedAction;
 use Modules\Workflow\Models\WorkflowInstance;
 use Modules\Workflow\Models\WorkflowStep;
+use Modules\Workflow\Support\WorkflowActionGuard;
 
 class DatabaseWorkflowInstanceStarter implements WorkflowInstanceStarter
 {
     public function __construct(
         private readonly WorkflowAuditLogger $auditLogger,
         private readonly WorkflowSlaService $slaService,
+        private readonly WorkflowActionGuard $actionGuard,
     ) {}
 
     public function start(Workflow $workflow, User $requester, array $context = [], ?Model $subject = null, ?User $startedBy = null): WorkflowInstance
@@ -39,6 +41,10 @@ class DatabaseWorkflowInstanceStarter implements WorkflowInstanceStarter
         /** @var WorkflowInstance $instance */
         $instance = DB::transaction(function () use ($workflow, $requester, $context, $subject, $startedBy): WorkflowInstance {
             $workflow = $workflow->fresh(['steps.outgoingTransitions', 'transitions', 'automatedActions']);
+
+            if (! $workflow instanceof Workflow) {
+                throw new WorkflowConfigurationException('Workflow definition is not persisted.');
+            }
             $activeTenantId = app(CurrentTenant::class)->id();
 
             if ($activeTenantId !== null && (string) $activeTenantId !== (string) $workflow->tenant_id) {
@@ -55,6 +61,12 @@ class DatabaseWorkflowInstanceStarter implements WorkflowInstanceStarter
                     || ! $subject->newQuery()->whereKey($subject->getKey())->where($subject->qualifyColumn('tenant_id'), $workflow->tenant_id)->exists()) {
                     throw new WorkflowAuthorizationException('Workflow subject is outside the workflow tenant or is not persisted.');
                 }
+            }
+
+            $this->actionGuard->assertActiveTenantUser($requester, $workflow->tenant_id, allowGlobalSuperAdmin: true);
+
+            if ($startedBy !== null && ! $startedBy->is($requester)) {
+                $this->actionGuard->assertActiveTenantUser($startedBy, $workflow->tenant_id, allowGlobalSuperAdmin: true);
             }
 
             $initialStep = $workflow->steps()->where('is_initial', true)->orderBy('sort_order')->first();
