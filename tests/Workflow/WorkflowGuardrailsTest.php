@@ -19,7 +19,10 @@ use Modules\Core\Models\UserTenantRole;
 use Modules\Employee\Models\LeaveRequest;
 use Modules\Employee\Models\SalarySlip;
 use Modules\Finance\Models\Budget;
+use Modules\Finance\Models\ChartOfAccount;
+use Modules\Inventory\Enums\StockAdjustmentReason;
 use Modules\Inventory\Models\StockAdjustment;
+use Modules\Inventory\Models\Warehouse;
 use Modules\Procurement\Models\PurchaseOrder;
 use Modules\Procurement\Models\PurchaseRequisition;
 use Modules\School\Models\StudentGrade;
@@ -167,6 +170,98 @@ class WorkflowGuardrailsTest extends TestCase
 
         $this->expectException(ClassMorphViolationException::class);
         Model::getActualClassNameForMorph(SubscriptionPlan::class);
+    }
+
+    public function test_budget_and_stock_adjustment_show_both_workflow_subject_encodings(): void
+    {
+        [$tenant, $organization, $requester] = $this->makeTenantContext();
+        $account = ChartOfAccount::query()->create([
+            'tenant_id' => $tenant->id,
+            'organization_id' => $organization->id,
+            'code' => '5000',
+            'name' => 'Expense',
+        ]);
+        $budget = Budget::query()->create([
+            'tenant_id' => $tenant->id,
+            'organization_id' => $organization->id,
+            'chart_of_account_id' => $account->id,
+            'fiscal_year' => '2026',
+            'name' => 'Test Budget',
+            'code' => 'BUD-001',
+            'allocated_amount' => 100000,
+            'remaining_amount' => 100000,
+        ]);
+        $warehouse = Warehouse::query()->create([
+            'tenant_id' => $tenant->id,
+            'organization_id' => $organization->id,
+            'code' => 'WH-001',
+            'name' => 'Test Warehouse',
+        ]);
+        $adjustment = StockAdjustment::query()->create([
+            'tenant_id' => $tenant->id,
+            'organization_id' => $organization->id,
+            'warehouse_id' => $warehouse->id,
+            'adjustment_number' => 'ADJ-001',
+            'reason' => StockAdjustmentReason::CountVariance,
+        ]);
+
+        $definition = $this->makeWorkflow($tenant, $organization, $requester);
+        $foreignTenant = Tenant::factory()->create();
+        $foreignDefinition = $definition->replicate();
+        $foreignDefinition->forceFill([
+            'tenant_id' => $foreignTenant->id,
+            'organization_id' => null,
+            'code' => 'foreign-history',
+        ])->save();
+
+        foreach ([$budget, $adjustment] as $subject) {
+            $workflow = $definition->replicate();
+            $workflow->forceFill([
+                'code' => $subject->getMorphClass().'-history',
+                'subject_type' => $subject::class,
+            ])->save();
+
+            $attributes = [
+                'tenant_id' => $tenant->id,
+                'organization_id' => $organization->id,
+                'workflow_id' => $workflow->id,
+                'workflow_version' => 1,
+                'workflow_snapshot' => ['workflow' => ['id' => $workflow->id]],
+                'requester_id' => $requester->id,
+                'subject_id' => $subject->getKey(),
+                'started_at' => now(),
+            ];
+
+            $legacy = WorkflowInstance::query()->create($attributes + [
+                'subject_type' => $subject->getMorphClass(),
+            ]);
+            $current = WorkflowInstance::query()->create($attributes + [
+                'subject_type' => $subject::class,
+            ]);
+            // Same numeric subject ID is not sufficient to identify the model.
+            WorkflowInstance::query()->create($attributes + [
+                'subject_type' => PurchaseRequisition::class,
+            ]);
+            WorkflowInstance::withoutTenantScope()->create(array_replace($attributes, [
+                'tenant_id' => $foreignTenant->id,
+                'organization_id' => null,
+                'workflow_id' => $foreignDefinition->id,
+                'subject_type' => $subject::class,
+            ]));
+
+            app(CurrentTenant::class)->forTenant($tenant, function () use ($subject, $legacy, $current): void {
+                $expected = [$legacy->id, $current->id];
+                $this->assertEqualsCanonicalizing($expected, $subject->workflowInstances()->pluck('id')->all());
+                $this->assertEqualsCanonicalizing($expected, $subject->fresh(['workflowInstances'])->workflowInstances->modelKeys());
+                $this->assertSame(2, (int) $subject::query()->withCount('workflowInstances')->findOrFail($subject->getKey())->workflow_instances_count);
+                $this->assertTrue($legacy->fresh(['subject'])->subject->is($subject));
+                $this->assertTrue($current->fresh(['subject'])->subject->is($subject));
+
+                $unsaved = $subject->workflowInstances()->make();
+                $this->assertSame($subject->getKey(), $unsaved->subject_id);
+                $this->assertSame($subject->getMorphClass(), $unsaved->subject_type);
+            });
+        }
     }
 
     public function test_procurement_setup_command_rejects_approver_outside_tenant_scope(): void
