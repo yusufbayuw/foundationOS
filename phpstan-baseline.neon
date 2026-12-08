@@ -516,17 +516,7 @@ parameters:
 			count: 1
 			path: Modules/Finance/app/Models/Budget.php
 
-		-
-			message: '#^Access to an undefined property Modules\\Finance\\Models\\JournalEntry\:\:\$is_posted\.$#'
-			identifier: property.notFound
-			count: 1
-			path: Modules/Finance/app/Models/JournalEntry.php
 
-		-
-			message: '#^Access to an undefined property Modules\\Finance\\Models\\JournalEntry\:\:\$is_reversed\.$#'
-			identifier: property.notFound
-			count: 1
-			path: Modules/Finance/app/Models/JournalEntry.php
 
 		-
 			message: '#^Access to an undefined property Modules\\Finance\\Models\\Payment\:\:\$status\.$#'

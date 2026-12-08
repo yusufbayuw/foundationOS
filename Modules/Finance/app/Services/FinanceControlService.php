@@ -49,6 +49,10 @@ class FinanceControlService
                 throw new RuntimeException('Payment is already finalized and cannot be verified again.');
             }
 
+            if ((float) $payment->amount <= 0) {
+                throw new RuntimeException('Payment amount must be greater than zero.');
+            }
+
             $payment->forceFill([
                 'status' => 'verified',
                 'verified_by' => $actor->getKey(),

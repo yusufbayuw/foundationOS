@@ -9,6 +9,13 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Modules\Core\Models\Concerns\BelongsToTenant;
 use RuntimeException;
 
+/**
+ * @property int $tenant_id
+ * @property int $journal_entry_id
+ * @property int $chart_of_account_id
+ * @property string|null $debit
+ * @property string|null $credit
+ */
 class JournalEntryLine extends Model
 {
     use BelongsToTenant, HasFactory, SoftDeletes;

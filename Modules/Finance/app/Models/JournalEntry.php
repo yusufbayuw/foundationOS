@@ -14,6 +14,10 @@ use RuntimeException;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
+/**
+ * @property bool|null $is_posted
+ * @property bool|null $is_reversed
+ */
 class JournalEntry extends Model
 {
     use BelongsToTenant, HasFactory, LogsActivity, SoftDeletes;

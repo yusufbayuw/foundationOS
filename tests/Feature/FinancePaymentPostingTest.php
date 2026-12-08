@@ -14,6 +14,7 @@ use Modules\Finance\Models\JournalEntry;
 use Modules\Finance\Models\Payment;
 use Modules\Finance\Models\StudentInvoice;
 use Modules\Finance\Services\FinanceControlService;
+use RuntimeException;
 use Tests\TestCase;
 
 class FinancePaymentPostingTest extends TestCase
@@ -62,6 +63,33 @@ class FinancePaymentPostingTest extends TestCase
             'status' => 'pending',
         ]);
 
+        // Reject invalid receipts before invoice, ledger or verification writes.
+        foreach ([0, -1] as $invalidAmount) {
+            $payment->update(['amount' => $invalidAmount]);
+
+            try {
+                app(FinanceControlService::class)->verifyPayment($payment, $actor);
+                $this->fail('Nonpositive payment must not be verified.');
+            } catch (RuntimeException $exception) {
+                $this->assertSame('Payment amount must be greater than zero.', $exception->getMessage());
+            }
+
+            $this->assertSame('pending', $payment->fresh()->status);
+            $this->assertNull($payment->fresh()->verified_at);
+            $this->assertSame('issued', $invoice->fresh()->status);
+            $this->assertSame('0.00', $invoice->fresh()->paid_amount);
+            $this->assertSame('1000000.00', $invoice->fresh()->remaining_amount);
+            $this->assertDatabaseCount('journal_entries', 0);
+            $this->assertDatabaseCount('journal_entry_lines', 0);
+            $this->assertDatabaseMissing('audit_logs', [
+                'tenant_id' => $tenant->id,
+                'auditable_type' => 'payment',
+                'auditable_id' => $payment->id,
+                'action' => 'finance_payment_verified',
+            ]);
+        }
+
+        $payment->update(['amount' => 1000000]);
         $verified = app(FinanceControlService::class)->verifyPayment($payment, $actor, 'Validated by finance controller.');
 
         $invoice->refresh();
