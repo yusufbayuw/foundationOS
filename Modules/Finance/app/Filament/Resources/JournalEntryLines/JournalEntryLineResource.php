@@ -39,32 +39,29 @@ class JournalEntryLineResource extends LocalizedResource
     public static function canEdit(Model $record): bool
     {
         return $record instanceof JournalEntryLine
-            && ! $record->journalEntry?->isLockedForMutation()
+            && $record->journalEntry?->isLockedForMutation() === false
             && parent::canEdit($record);
     }
 
     public static function canDelete(Model $record): bool
     {
         return $record instanceof JournalEntryLine
-            && ! $record->journalEntry?->isLockedForMutation()
+            && $record->journalEntry?->isLockedForMutation() === false
             && parent::canDelete($record);
     }
 
     public static function canForceDelete(Model $record): bool
     {
         return $record instanceof JournalEntryLine
-            && ! $record->journalEntry?->isLockedForMutation()
+            && $record->journalEntry?->isLockedForMutation() === false
             && parent::canForceDelete($record);
     }
 
-    public static function canDeleteAny(): bool
+    public static function canRestore(Model $record): bool
     {
-        return false;
-    }
-
-    public static function canForceDeleteAny(): bool
-    {
-        return false;
+        return $record instanceof JournalEntryLine
+            && $record->journalEntry?->isLockedForMutation() === false
+            && parent::canRestore($record);
     }
 
     public static function getRelations(): array

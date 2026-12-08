@@ -30,6 +30,9 @@ class JournalEntryForm
                                 }
                             })
                             ->required(),
+                        Select::make('reversed_entry_id')
+                            ->label(FilamentUi::field('reversed_entry_id'))
+                            ->relationship('reversedEntry', 'id'),
                         TextInput::make('entry_number')
                             ->label(FilamentUi::field('entry_number'))
                             ->required(),
@@ -48,17 +51,12 @@ class JournalEntryForm
                         TextInput::make('total_debit')
                             ->label(FilamentUi::field('total_debit'))
                             ->required()
-                            ->numeric()
-                            ->default(0)
-                            ->readOnly(),
+                            ->numeric(),
                         TextInput::make('total_credit')
                             ->label(FilamentUi::field('total_credit'))
                             ->required()
-                            ->numeric()
-                            ->default(0)
-                            ->readOnly(),
+                            ->numeric(),
                     ]),
-
             ]);
     }
 }

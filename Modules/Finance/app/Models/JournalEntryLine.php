@@ -16,47 +16,47 @@ class JournalEntryLine extends Model
     protected static function booted(): void
     {
         static::creating(function (self $line): void {
-            $line->assertLedgerWritable();
+            $line->assertDraftParent();
+            $line->assertValidAmountsAndAccount();
         });
 
         static::updating(function (self $line): void {
-            // A line may not be moved away from a finalized parent either.
-            $line->assertLedgerWritable((int) $line->getRawOriginal('journal_entry_id'));
-            $line->assertLedgerWritable();
+            $stored = self::withoutTenantScope()->withTrashed()->findOrFail($line->getRawOriginal('id'));
+            $stored->assertDraftParent();
+
+            if ((int) $stored->tenant_id !== (int) $line->tenant_id) {
+                throw new RuntimeException('Journal line tenant cannot be reassigned.');
+            }
+
+            $line->assertDraftParent();
+            $line->assertValidAmountsAndAccount();
         });
 
         static::deleting(function (self $line): void {
-            $line->assertLedgerWritable();
+            self::withoutTenantScope()->withTrashed()->findOrFail($line->getRawOriginal('id'))->assertDraftParent();
         });
     }
 
-    private function assertLedgerWritable(?int $originalJournalId = null): void
+    private function assertDraftParent(): void
     {
-        $journalId = $originalJournalId ?? (int) $this->getAttribute('journal_entry_id');
+        $journal = JournalEntry::withoutTenantScope()->find($this->journal_entry_id);
 
-        $journal = JournalEntry::withoutTenantScope()
-            ->where('tenant_id', $this->getAttribute('tenant_id'))
-            ->find($journalId);
-
-        if (! $journal || $journal->isLockedForMutation()) {
-            throw new RuntimeException('Journal lines cannot be changed after posting or reversal.');
+        if (! $journal || (int) $journal->tenant_id !== (int) $this->tenant_id || $journal->isLockedForMutation()) {
+            throw new RuntimeException('Journal lines can only be changed in a draft journal of the same tenant.');
         }
+    }
 
-        $debitCents = (int) round((float) $this->getAttribute('debit') * 100);
-        $creditCents = (int) round((float) $this->getAttribute('credit') * 100);
+    private function assertValidAmountsAndAccount(): void
+    {
+        $debit = (float) $this->debit;
+        $credit = (float) $this->credit;
 
-        if ($debitCents < 0 || $creditCents < 0 || ($debitCents > 0 && $creditCents > 0)) {
+        if (! is_finite($debit) || ! is_finite($credit) || $debit < 0 || $credit < 0 || ($debit > 0 && $credit > 0)) {
             throw new RuntimeException('Journal line debit and credit must be non-negative and mutually exclusive.');
         }
 
-        if ($this->getAttribute('chart_of_account_id')) {
-            $account = ChartOfAccount::withoutTenantScope()
-                ->where('tenant_id', $this->getAttribute('tenant_id'))
-                ->find($this->getAttribute('chart_of_account_id'));
-
-            if (! $account || (int) $account->organization_id !== (int) $journal->organization_id) {
-                throw new RuntimeException('Journal line account must belong to the journal tenant and organization.');
-            }
+        if (! ChartOfAccount::withoutTenantScope()->where('tenant_id', $this->tenant_id)->whereKey($this->chart_of_account_id)->exists()) {
+            throw new RuntimeException('Journal line account must belong to the same tenant.');
         }
     }
 

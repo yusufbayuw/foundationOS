@@ -86,14 +86,11 @@ class JournalEntryResource extends LocalizedResource
             && parent::canForceDelete($record);
     }
 
-    public static function canDeleteAny(): bool
+    public static function canRestore(Model $record): bool
     {
-        return false;
-    }
-
-    public static function canForceDeleteAny(): bool
-    {
-        return false;
+        return $record instanceof JournalEntry
+            && ! $record->isLockedForMutation()
+            && parent::canRestore($record);
     }
 
     public static function canEdit(Model $record): bool

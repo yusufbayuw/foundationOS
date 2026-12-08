@@ -23,25 +23,33 @@ class JournalEntry extends Model
     protected static function booted(): void
     {
         static::updating(function (self $entry): void {
-            if (! $entry->getRawOriginal('is_posted')) {
+            // Check persisted state rather than a potentially stale draft model.
+            $stored = self::withoutTenantScope()->withTrashed()->findOrFail($entry->getRawOriginal('id'));
+
+            if (! $stored->isLockedForMutation()) {
                 return;
             }
 
-            if (! $entry->allowReversalMutation || array_diff(array_keys($entry->getDirty()), ['is_reversed', 'reversal_reason', 'updated_at']) !== []) {
-                throw new RuntimeException('Posted journals are immutable; use a correcting reversal entry.');
+            if (! $entry->allowReversalMutation || ! $stored->is_posted || $stored->is_reversed
+                || ! $entry->is_reversed || array_diff(array_keys($entry->getDirty()), ['is_reversed', 'reversal_reason', 'updated_at']) !== []) {
+                throw new RuntimeException('Posted and reversed journals cannot be edited.');
             }
         });
 
         static::deleting(function (self $entry): void {
-            if ($entry->isLockedForMutation()) {
+            $stored = self::withoutTenantScope()->withTrashed()->findOrFail($entry->getRawOriginal('id'));
+
+            if ($stored->isLockedForMutation()) {
                 throw new RuntimeException('Posted and reversed journals cannot be deleted.');
             }
         });
     }
 
+    // Preserve the existing reversal action and audit contract. The correcting
+    // entry/recognition policy is deliberately outside this incremental patch.
     public function recordReversal(string $reason): void
     {
-        if (! (bool) $this->getAttribute('is_posted') || (bool) $this->getAttribute('is_reversed')) {
+        if (! $this->is_posted || $this->is_reversed) {
             throw new RuntimeException('Only posted and unreversed journal entries can be reversed.');
         }
 
