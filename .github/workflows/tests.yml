@@ -74,6 +74,12 @@ jobs:
             echo "::error::PHPUnit parity guard failed to catch regression suite omission"
             exit 1
           fi
+          # Even identical XML configs must fail when both omit a required suite.
+          php -r '$d=new DOMDocument; $d->load("phpunit.xml"); $x=new DOMXPath($d); $n=$x->query("/phpunit/testsuites/testsuite[@name=\"Regression\"]")->item(0); if (!$n) exit(2); $n->parentNode->removeChild($n); $d->save($argv[1]);' "${RUNNER_TEMP}/phpunit-both-omitted.xml"
+          if php scripts/verify-phpunit-suite-parity.php "${RUNNER_TEMP}/phpunit-both-omitted.xml" "${RUNNER_TEMP}/phpunit-both-omitted.xml"; then
+            echo "::error::Parity guard accepted coordinated omission of Regression"
+            exit 1
+          fi
 
       - name: Prove a failing regression test is not silently skipped
         run: |
@@ -106,13 +112,27 @@ jobs:
       - name: Run complete tests with scoped coverage (one PHPUnit execution)
         run: |
           mkdir -p coverage
-          php -d pcov.directory="${GITHUB_WORKSPACE}" vendor/bin/phpunit -c phpunit.coverage.xml --coverage-clover=coverage/clover.xml --colors=never
+          php -d pcov.directory="${GITHUB_WORKSPACE}" vendor/bin/phpunit -c phpunit.coverage.xml --coverage-clover=coverage/clover.xml --log-junit=coverage/junit.xml --colors=never
+
+      - name: Attest all ten suites from the single actual PHPUnit run
+        run: |
+          set -euo pipefail
+          for suite in Unit Feature Workflow Tenant Policy Permission Regression Queue ParallelWorkflow ImportExport; do
+            php scripts/verify-phpunit-suite-evidence.php phpunit.xml coverage/junit.xml "$suite"
+          done
+          printf '<testsuites/>' > "${RUNNER_TEMP}/empty-junit.xml"
+          if php scripts/verify-phpunit-suite-evidence.php phpunit.xml "${RUNNER_TEMP}/empty-junit.xml" Regression; then
+            echo "::error::Suite evidence guard accepted a missing suite"
+            exit 1
+          fi
 
       - name: Upload complete suite coverage report
         uses: actions/upload-artifact@v4
         with:
           name: coverage-clover
-          path: coverage/clover.xml
+          path: |
+            coverage/clover.xml
+            coverage/junit.xml
           if-no-files-found: error
           retention-days: 7
 
@@ -143,59 +163,6 @@ jobs:
       - name: Enforce unchanged 80% coverage threshold
         run: php scripts/check-coverage-threshold.php coverage/clover.xml 80
 
-  suites:
-    name: Named suites smoke
-    runs-on: ubuntu-latest
-    needs: phpunit
-    timeout-minutes: 45
-
-    strategy:
-      fail-fast: false
-      matrix:
-        suite:
-          - Unit
-          - Feature
-          - Workflow
-          - Tenant
-          - Policy
-          - Permission
-          - Regression
-          - Queue
-          - ParallelWorkflow
-          - ImportExport
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Show CI context
-        run: |
-          echo "Commit: $GITHUB_SHA"
-          echo "Environment: SQLite named suite (${{ matrix.suite }})"
-
-      - name: Setup PHP
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.4'
-          extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite
-          tools: composer:v2
-          coverage: none
-          ini-values: memory_limit=1G
-
-      - name: Install dependencies
-        run: composer install --no-interaction --no-progress --prefer-dist
-
-      - name: Prepare application
-        run: |
-          cp .env.example .env
-          php artisan key:generate --ansi
-
-      - name: Show PHP and Composer versions
-        run: |
-          php --version
-          composer --version
-
-      - name: Run ${{ matrix.suite }} suite
-        run: php artisan test --compact --testsuite=${{ matrix.suite }}
 
   postgresql:
     name: PostgreSQL integration and migration smoke
