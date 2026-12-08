@@ -18,6 +18,7 @@ class SalarySlipPaymentService
             /** @var SalarySlip $lockedSlip */
             $lockedSlip = SalarySlip::query()
                 ->whereKey($slip->getKey())
+                ->where('tenant_id', $slip->tenant_id)
                 ->lockForUpdate()
                 ->firstOrFail();
 

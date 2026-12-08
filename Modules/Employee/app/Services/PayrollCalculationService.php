@@ -34,7 +34,7 @@ class PayrollCalculationService
         int $year,
         bool $dryRun = false,
     ): SalarySlip {
-        if ($month < 1 || $month > 12 || $year < 1900 || $year > 2100) {
+        if (! checkdate($month, 1, $year)) {
             throw new InvalidArgumentException('Invalid payroll month or year.');
         }
 
@@ -43,6 +43,7 @@ class PayrollCalculationService
                 // Serialize generation for an employee even when no slip exists yet.
                 $employee = Employee::query()
                     ->whereKey($employee->getKey())
+                    ->where('tenant_id', $employee->tenant_id)
                     ->lockForUpdate()
                     ->firstOrFail();
             }
@@ -118,6 +119,7 @@ class PayrollCalculationService
             $netSalary = $totalEarnings - $totalDeductions;
 
             $slip->forceFill([
+                'basic_salary' => (float) $employee->basic_salary,
                 'earnings_details' => $earnings,
                 'deductions_details' => $deductions,
                 'total_earnings' => $totalEarnings,
