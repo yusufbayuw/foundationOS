@@ -96,13 +96,16 @@ class WorkflowGuardrailsTest extends TestCase
             'created_by' => $foreignUser->id,
         ]);
         $foreignRequisition = $this->makePurchaseRequisition($foreignTenant, $foreignUser, 5000000);
+        $reassignedSubject = clone $foreignRequisition;
+        $reassignedSubject->tenant_id = $tenant->id;
         $instanceCount = WorkflowInstance::query()->count();
         $starter = app(WorkflowInstanceStarter::class);
 
         foreach ([
             [$foreignRequisition, WorkflowAuthorizationException::class, 'Workflow subject is outside the workflow tenant or is not persisted.'],
             [$organization, WorkflowConfigurationException::class, 'Workflow subject does not match the definition.'],
-            [$foreignRequisition->replicate(), WorkflowAuthorizationException::class, 'Workflow subject is outside the workflow tenant or is not persisted.'],
+            [$requisition->replicate(), WorkflowAuthorizationException::class, 'Workflow subject is outside the workflow tenant or is not persisted.'],
+            [$reassignedSubject, WorkflowAuthorizationException::class, 'Workflow subject is outside the workflow tenant or is not persisted.'],
         ] as [$invalidSubject, $exceptionClass, $message]) {
             try {
                 $starter->start($workflow, $requester, [], $invalidSubject, $requester);
