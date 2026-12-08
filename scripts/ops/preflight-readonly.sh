@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Read-only FoundationOS runtime contract checks. Never runs jobs, migrations or restores.
+# FoundationOS local boot/registration checks for an explicitly authorized release.
+# Booting Laravel can invoke service providers. Use isolated CI or approved staging only.
+# Does not run jobs, scheduler ticks, migrations, backups or restores.
 # Requires explicit app path to prevent accidental inspection of the wrong deployment.
 set -euo pipefail
 umask 077
@@ -7,6 +9,7 @@ umask 077
 if [[ "${1:-}" == "--help" ]]; then
   echo "Usage: FOS_PREFLIGHT_APP_DIR=/verified/release/path [FOS_PREFLIGHT_PHP_BIN=/verified/php] bash scripts/ops/preflight-readonly.sh"
   echo "Inspects Laravel boot, configuration policy, registered /up, scheduler and queue commands."
+  echo "Run only in isolated CI or an explicitly authorized staging release."
   echo "Does NOT verify worker processes, cron ticks, database liveness, backup retention or recovery."
   exit 0
 fi
@@ -50,7 +53,7 @@ check() {
   if "$@" > "$TMP/last-stdout" 2> "$TMP/last-stderr"; then
     echo "[PASS] $label"
   else
-    echo "[FAIL] $label (details retained locally; not printed to avoid secret leakage)" >&2
+    echo "[FAIL] $label (diagnostic output suppressed; temporary files removed on exit)" >&2
     FAILED=1
   fi
 }
@@ -65,14 +68,16 @@ check "Laravel boot and non-secret config policies" "$PHP_BIN" -r '
   $environment = (string) config("app.env");
   $production = $environment === "production";
   $queue = (string) config("queue.default");
+  $connection = config("queue.connections.".$queue);
   $supported = ["database", "redis", "sqs", "beanstalkd", "failover", "sync", "deferred", "background", "null"];
-  if (!in_array($queue, $supported, true) || $queue === "") exit(1);
+  if ($queue === "" || !is_array($connection) || !in_array($connection["driver"] ?? null, $supported, true)) exit(1);
+  $driver = $connection["driver"];
   if ($production && (bool) config("app.debug")) exit(2);
-  if ($production && in_array($queue, ["sync", "null", "deferred", "background"], true)) exit(3);
+  if ($production && in_array($driver, ["sync", "null", "deferred", "background"], true)) exit(3);
   if ($production && !str_starts_with((string) config("app.url"), "https://")) exit(4);
   if ($production && (string) config("app.key") === "") exit(5);
-  if (in_array($queue, ["database", "redis", "beanstalkd"], true)
-      && (int) config("queue.connections.".$queue.".retry_after") <= 0) exit(6);
+  if (in_array($driver, ["database", "redis", "beanstalkd"], true)
+      && (int) ($connection["retry_after"] ?? 0) <= 0) exit(6);
   exit(0);
 ' "$APP_DIR"
 
@@ -101,11 +106,11 @@ check "Failed-queue inspection command registered (not executed)" "$PHP_BIN" art
 check "Encrypted snapshot script syntax" bash -n scripts/ops/snapshot-local-encrypted.sh
 check "Encrypted snapshot verification script syntax" bash -n scripts/ops/verify-encrypted-snapshot.sh
 
-echo "[UNVERIFIED] Real HTTPS/ingress, queue backlog/worker health, scheduler ticks, failed jobs and alerts."
+echo "[UNVERIFIED] Real HTTP health/HTTPS, ingress, trusted proxy policy, queue backlog/worker health, scheduler ticks, failed jobs and alerts."
 echo "[UNVERIFIED] Live database/file consistency, offsite backup, key escrow, retention, and isolated staging restore."
 echo "[UNVERIFIED] RPO/RTO measurements and cross-tenant production-shaped staging UAT."
 echo "[UNVERIFIED] APP_KEY historical reuse requires authorized private MATCH/NO MATCH check (issue #122)."
-echo "[UNVERIFIED] Security audit CVE gate (issue #121) requires separate CI verification."
+echo "[UNVERIFIED] Dependency security audit is a separate CI gate; this script does not run it."
 if (( FAILED != 0 )); then
   echo "[RESULT] Local runtime contract FAIL; release must remain NO-GO." >&2
   exit 1

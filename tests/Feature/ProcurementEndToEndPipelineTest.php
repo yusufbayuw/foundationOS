@@ -7,7 +7,10 @@ use Illuminate\Support\Str;
 use Modules\Core\Models\Organization;
 use Modules\Core\Models\SubscriptionPlan;
 use Modules\Core\Models\Tenant;
+use Modules\Core\Models\User;
+use Modules\Finance\Models\ChartOfAccount;
 use Modules\Finance\Models\JournalEntry;
+use Modules\Finance\Services\FinanceControlService;
 use Modules\Procurement\Exceptions\ThreeWayMatchException;
 use Modules\Procurement\Models\PurchaseOrder;
 use Modules\Procurement\Models\PurchaseOrderItem;
@@ -15,6 +18,7 @@ use Modules\Procurement\Models\Vendor;
 use Modules\Procurement\Models\VendorBill;
 use Modules\Procurement\Services\GoodsReceiptAutoCreationService;
 use Modules\Procurement\Services\VendorBillAutoCreationService;
+use RuntimeException;
 use Tests\TestCase;
 
 class ProcurementEndToEndPipelineTest extends TestCase
@@ -31,7 +35,7 @@ class ProcurementEndToEndPipelineTest extends TestCase
         $poItems = $po->items;
 
         // Partial: receive only 2 of 4 monitors, none of the keyboards.
-        app(GoodsReceiptAutoCreationService::class)->receive(
+        $partialReceipt = app(GoodsReceiptAutoCreationService::class)->receive(
             $po,
             quantities: [
                 $poItems[0]->id => 2,
@@ -40,11 +44,15 @@ class ProcurementEndToEndPipelineTest extends TestCase
             receivedBy: null,
         );
 
+        $this->assertSame('confirmed', $partialReceipt->status);
+        $this->assertSame(1, $partialReceipt->items()->count());
+        $this->assertSame(2, (int) $partialReceipt->items->first()->quantity_accepted);
+        $this->assertEqualsWithDelta(10_000_000.0, (float) $partialReceipt->items->first()->total_amount, 0.01);
         $this->assertSame('partial', $po->fresh()->status);
         $this->assertSame(2, (int) $poItems[0]->fresh()->quantity_received);
 
         // Receive the rest: 2 more monitors + all 6 keyboards.
-        app(GoodsReceiptAutoCreationService::class)->receive(
+        $finalReceipt = app(GoodsReceiptAutoCreationService::class)->receive(
             $po,
             quantities: [
                 $poItems[0]->id => 2,
@@ -52,12 +60,15 @@ class ProcurementEndToEndPipelineTest extends TestCase
             ],
         );
 
+        $this->assertSame('confirmed', $finalReceipt->status);
+        $this->assertSame(2, $finalReceipt->items()->count());
+        $this->assertEqualsWithDelta(16_000_000.0, (float) $finalReceipt->items->sum('total_amount'), 0.01);
         $this->assertSame('received', $po->fresh()->status);
         $this->assertSame(4, (int) $poItems[0]->fresh()->quantity_received);
         $this->assertSame(6, (int) $poItems[1]->fresh()->quantity_received);
     }
 
-    public function test_full_pipeline_receipt_to_bill_posts_balanced_draft_journal(): void
+    public function test_vendor_bill_journal_stays_draft_until_balanced_lines_are_added(): void
     {
         [$tenant, $po] = $this->makePoWithItems([
             ['Monitor', 3, 5_000_000],
@@ -73,10 +84,54 @@ class ProcurementEndToEndPipelineTest extends TestCase
         $journal = JournalEntry::withoutTenantScope()->find($bill->journal_entry_id);
         $this->assertNotNull($journal);
         $this->assertSame((int) $tenant->id, (int) $journal->tenant_id);
-        $this->assertTrue((bool) $journal->is_balanced);
-        $this->assertFalse((bool) $journal->is_posted, 'auto-journal stays draft until Finance posts it');
-        $this->assertEqualsWithDelta(15_000_000.0, (float) $journal->total_debit, 0.01);
-        $this->assertEqualsWithDelta(15_000_000.0, (float) $journal->total_credit, 0.01);
+        $this->assertFalse($journal->is_balanced);
+        $this->assertFalse($journal->is_posted);
+        $this->assertSame('0.00', $journal->total_debit);
+        $this->assertSame('0.00', $journal->total_credit);
+        $this->assertSame(0, $journal->lines()->count());
+
+        $journal->forceFill([
+            'total_debit' => $bill->total_amount,
+            'total_credit' => $bill->total_amount,
+            'is_balanced' => true,
+        ])->save();
+
+        $actor = User::factory()->create();
+        $service = app(FinanceControlService::class);
+
+        try {
+            $service->postJournalEntry($journal, $actor);
+            $this->fail('A journal without ledger lines must not be posted.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('at least two lines', $exception->getMessage());
+        }
+
+        $this->assertEquals($journal->getAttributes(), $journal->fresh()->getAttributes());
+
+        foreach ([['5100', 'Expense', $bill->total_amount, 0], ['2100', 'Payable', 0, $bill->total_amount]] as [$code, $name, $debit, $credit]) {
+            $account = ChartOfAccount::query()->create([
+                'tenant_id' => $tenant->id,
+                'organization_id' => $journal->organization_id,
+                'code' => $code,
+                'name' => $name,
+            ]);
+
+            $journal->lines()->create([
+                'tenant_id' => $tenant->id,
+                'chart_of_account_id' => $account->id,
+                'debit' => $debit,
+                'credit' => $credit,
+            ]);
+        }
+
+        $posted = $service->postJournalEntry($journal, $actor);
+
+        $this->assertTrue($posted->is_balanced);
+        $this->assertTrue($posted->is_posted);
+        $this->assertSame($actor->id, $posted->posted_by);
+        $this->assertCount(2, $posted->lines);
+        $this->assertSame('15000000.00', $posted->total_debit);
+        $this->assertSame('15000000.00', $posted->total_credit);
     }
 
     public function test_three_way_mismatch_is_rejected_with_clear_errors(): void
@@ -107,21 +162,28 @@ class ProcurementEndToEndPipelineTest extends TestCase
 
     public function test_three_way_mismatch_rejects_price_outside_tolerance(): void
     {
-        [, $po] = $this->makePoWithItems([
+        [$tenant, $po] = $this->makePoWithItems([
             ['Server', 1, 50_000_000],
         ]);
         $receipt = app(GoodsReceiptAutoCreationService::class)->receive($po);
 
-        $this->expectException(ThreeWayMatchException::class);
+        try {
+            app(VendorBillAutoCreationService::class)->createFromGoodsReceipt(
+                $receipt,
+                billLines: [[
+                    'purchase_order_item_id' => $po->items->first()->id,
+                    'quantity' => 1,
+                    'unit_price' => 60_000_000, // 20% above PO price
+                ]],
+            );
+            $this->fail('The price mismatch must reject the invoice.');
+        } catch (ThreeWayMatchException $exception) {
+            $this->assertNotEmpty($exception->errors);
+        }
 
-        app(VendorBillAutoCreationService::class)->createFromGoodsReceipt(
-            $receipt,
-            billLines: [[
-                'purchase_order_item_id' => $po->items->first()->id,
-                'quantity' => 1,
-                'unit_price' => 60_000_000, // 20% above PO price
-            ]],
-        );
+        $this->assertSame(0, VendorBill::withoutTenantScope()
+            ->where('tenant_id', $tenant->id)
+            ->count());
     }
 
     /**

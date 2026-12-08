@@ -49,6 +49,10 @@ class FinanceControlService
                 throw new RuntimeException('Payment is already finalized and cannot be verified again.');
             }
 
+            if ((float) $payment->amount <= 0) {
+                throw new RuntimeException('Payment amount must be greater than zero.');
+            }
+
             $payment->forceFill([
                 'status' => 'verified',
                 'verified_by' => $actor->getKey(),
@@ -128,21 +132,52 @@ class FinanceControlService
     public function postJournalEntry(JournalEntry $entry, User $actor, ?string $notes = null): JournalEntry
     {
         return DB::transaction(function () use ($entry, $actor, $notes): JournalEntry {
-            $entry = $entry->fresh(['lines']);
+            $entry = JournalEntry::query()
+                ->where('tenant_id', $entry->tenant_id)
+                ->lockForUpdate()
+                ->findOrFail($entry->getKey());
 
             if ($entry->isLockedForMutation()) {
                 throw new RuntimeException('Journal entry is already posted or reversed.');
             }
 
-            $totals = $this->calculateJournalTotals($entry);
+            // Include every active line so historical foreign-tenant lines are
+            // rejected, not silently omitted by the current tenant scope.
+            $lines = JournalEntryLine::withoutTenantScope()
+                ->where('journal_entry_id', $entry->getKey())
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+            $debit = round((float) $lines->sum('debit'), 2);
+            $credit = round((float) $lines->sum('credit'), 2);
 
-            if (round((float) $totals['debit'], 2) !== round((float) $totals['credit'], 2)) {
+            if ($lines->count() < 2 || $debit <= 0 || $credit <= 0) {
+                throw new RuntimeException('Journal entry needs at least two lines with positive debit and credit totals.');
+            }
+
+            if ($debit !== $credit) {
                 throw new RuntimeException('Journal entry is not balanced.');
             }
 
+            $lines->load('chartOfAccount');
+
+            foreach ($lines as $line) {
+                if ((int) $line->tenant_id !== (int) $entry->tenant_id
+                    || ! $line->chartOfAccount || (int) $line->chartOfAccount->tenant_id !== (int) $entry->tenant_id) {
+                    throw new RuntimeException('Journal lines and accounts must belong to the journal tenant.');
+                }
+
+                $lineDebit = (float) $line->debit;
+                $lineCredit = (float) $line->credit;
+
+                if ($lineDebit < 0 || $lineCredit < 0 || ($lineDebit > 0) === ($lineCredit > 0)) {
+                    throw new RuntimeException('Each posted journal line must have a positive amount on exactly one side.');
+                }
+            }
+
             $entry->forceFill([
-                'total_debit' => $totals['debit'],
-                'total_credit' => $totals['credit'],
+                'total_debit' => $debit,
+                'total_credit' => $credit,
                 'is_balanced' => true,
                 'is_posted' => true,
                 'posted_by' => $actor->getKey(),
@@ -163,16 +198,16 @@ class FinanceControlService
     public function reverseJournalEntry(JournalEntry $entry, User $actor, string $reason): JournalEntry
     {
         return DB::transaction(function () use ($entry, $actor, $reason): JournalEntry {
-            $entry = $entry->fresh();
+            $entry = JournalEntry::query()
+                ->where('tenant_id', $entry->tenant_id)
+                ->lockForUpdate()
+                ->findOrFail($entry->getKey());
 
             if (! $entry->is_posted || $entry->is_reversed) {
                 throw new RuntimeException('Only posted and unreversed journal entries can be reversed.');
             }
 
-            $entry->forceFill([
-                'is_reversed' => true,
-                'reversal_reason' => $reason,
-            ])->save();
+            $entry->recordReversal($reason);
 
             $this->audit($entry, $actor, 'finance_journal_reversed', [
                 'status' => 'reversed',
@@ -239,9 +274,8 @@ class FinanceControlService
             'description' => 'Auto journal for verified payment '.$payment->payment_number,
             'total_debit' => $payment->amount,
             'total_credit' => $payment->amount,
-            'is_balanced' => true,
-            'is_posted' => true,
-            'posted_at' => now(),
+            'is_balanced' => false,
+            'is_posted' => false,
             'is_reversed' => false,
         ]);
 
@@ -263,7 +297,7 @@ class FinanceControlService
             'credit' => $payment->amount,
         ]);
 
-        return $entry->fresh(['lines']);
+        return $this->postJournalEntry($entry, $actor);
     }
 
     protected function resolveReceivableAccount(Payment $payment): ChartOfAccount
@@ -284,17 +318,6 @@ class FinanceControlService
         }
 
         return $account;
-    }
-
-    protected function calculateJournalTotals(JournalEntry $entry): array
-    {
-        $debit = (float) $entry->lines()->sum('debit');
-        $credit = (float) $entry->lines()->sum('credit');
-
-        return [
-            'debit' => $debit,
-            'credit' => $credit,
-        ];
     }
 
     protected function audit(object $record, User $actor, string $action, array $newValues = []): void
