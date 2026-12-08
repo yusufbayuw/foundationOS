@@ -44,7 +44,7 @@ class DatabaseWorkflowEngine implements WorkflowEngine
             $instance = WorkflowInstance::query()
                 ->whereKey($instance->getKey())
                 ->lockForUpdate()
-                ->first()
+                ->firstOrFail()
                 ->load(['currentStep', 'assignments', 'workflow']);
 
             $this->authorizeActor($instance, $actor);
@@ -255,7 +255,7 @@ class DatabaseWorkflowEngine implements WorkflowEngine
             $instance = WorkflowInstance::query()
                 ->whereKey($instance->getKey())
                 ->lockForUpdate()
-                ->first()
+                ->firstOrFail()
                 ->load(['workflow.steps', 'assignments', 'currentStep']);
 
             $this->authorizeActor($instance, $actor);
@@ -321,7 +321,7 @@ class DatabaseWorkflowEngine implements WorkflowEngine
             $instance = WorkflowInstance::query()
                 ->whereKey($instance->getKey())
                 ->lockForUpdate()
-                ->first()
+                ->firstOrFail()
                 ->load(['assignments', 'currentStep']);
 
             $this->authorizeActor($instance, $actor);
@@ -364,18 +364,16 @@ class DatabaseWorkflowEngine implements WorkflowEngine
     public function reassign(WorkflowAssignment $assignment, User $actor, User $targetUser, ?string $reason = null): WorkflowAssignment
     {
         return DB::transaction(function () use ($assignment, $actor, $targetUser, $reason) {
-            $assignment = $assignment->fresh(['instance', 'step']);
-
             $instance = WorkflowInstance::query()
                 ->whereKey($assignment->workflow_instance_id)
                 ->lockForUpdate()
-                ->first();
+                ->firstOrFail();
 
-            if ($instance) {
-                $assignment->setRelation('instance', $instance);
-            }
+            $assignment = $instance->assignments()->whereKey($assignment->getKey())->firstOrFail();
+            $assignment->setRelation('instance', $instance);
 
-            $this->authorizeActor($assignment->instance, $actor);
+            $this->authorizeActor($instance, $actor);
+            $targetUser = $this->actionGuard->assertActiveTenantUser($targetUser, $instance->tenant_id);
 
             $assignment->forceFill([
                 'status' => WorkflowAssignmentStatus::Cancelled,
@@ -418,6 +416,8 @@ class DatabaseWorkflowEngine implements WorkflowEngine
 
     protected function authorizeActor(WorkflowInstance $instance, User $actor): void
     {
+        $actor = $this->actionGuard->assertActiveTenantUser($actor, $instance->tenant_id, allowGlobalSuperAdmin: true);
+
         if ($actor->isGlobalSuperAdmin()) {
             return;
         }
