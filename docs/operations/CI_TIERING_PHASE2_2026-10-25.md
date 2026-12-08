@@ -1,41 +1,28 @@
-# Issue #115 — CI draft/ready tiering, duplicate removal (25 Oct 2026)
+# Issue #115 — CI deduplication (updated 8 December 2026)
 
-## Baseline (real GitHub Actions data)
+## Scope and decision
 
-- Commit: `5e4a2830aff0a83986d8f636530f31a72432d871` (`main`).
-- Workflow: [Tests run 40154226149](https://github.com/yusufbayuw/foundationOS/actions/runs/40154226149).
-- Wall clock: **31m 41s**; PHPUnit with coverage: **22m 07s**; duplicate named **Feature** suite ran after PHPUnit for **9m 30s**.
-- PostgreSQL smoke: **10m 18s** (in parallel); MariaDB migration smoke: **53s**.
-- Independent comparison samples: [PR #123](https://github.com/yusufbayuw/foundationOS/actions/runs/40156563334) ~36m54s total, 27m10s PHPUnit, 9m39s repeated Feature; [PR #124](https://github.com/yusufbayuw/foundationOS/actions/runs/40156627366) ~30m51s, 20m PHPUnit, 9m27s repeated Feature.
-- These are **sample observations, not statistical medians**; elapsed time is not billed runner-minutes. A/B measures must use consistent sampling and note external runner congestion.
+Supersedes the October 25 draft/ready tiering proposal in this PR. Main has already consolidated the application from 7,897 to 100 PHPUnit cases; the current full suite is quick enough that draft risk tiering and parallel coverage sharding are unnecessary for this phase.
 
-## Changes
+Base main: `d66f95fd659c439a8b6aa146099eb9429f59b34a`. Baseline [Tests run 47777497691](https://github.com/yusufbayuw/foundationOS/actions/runs/47777497691): 100 tests, 3,966 assertions, 14 jobs, 668 seconds aggregate job elapsed. Ten duplicate SQLite named-suite jobs account for 278 seconds; projected four core jobs total 390 seconds (41.6% lower aggregate elapsed, not billing minutes or wall-clock). Re-measure on the candidate, distinguish estimates from observed results, compare actual test count and assertions against the baseline when no application/test code changes.
 
-1. **No duplicate full-suite run:** remove ten SQLite named suite jobs which used `needs: phpunit` and repeated cases already covered by complete `phpunit.coverage.xml` selection. Preserve `PHPUnit (PHP 8.4)`, `Coverage (80% minimum)`, PostgreSQL priority suites, MariaDB schema migration smoke, and external security/static/lint/backup workflows.
-2. **Strict discovery contract:** extend `scripts/verify-phpunit-suite-parity.php` so it fails when any of the original ten mandatory suite names disappears, even when *both* XML configs omit it. Keep existing source configuration/environment parity test and intentionally failing Regression assertion fixture. Add a second negative fixture omitting Regression from both XML files.
-3. **Fast feedback on draft:** a draft PR runs an isolated short list of Unit, Tenant, Policy, Permission, Queue, and Regression suites with PHP 8.4 and SQLite. Existing quality, security, static analysis, dependency audit, and other workflows continue on draft PRs; a fast smoke PASS is **never** a release gate.
-4. **Full integration on ready:** `pull_request.ready_for_review`, later `synchronize` and `reopened` on a non-draft PR, plus every `push` to `main`, run the complete PHPUnit with PCOV and coverage 80% threshold, PostgreSQL priority integration and MariaDB migration checks. `converted_to_draft` removes full-run scheduling, and `ready_for_review` explicitly schedules it anew.
-5. **No security bypass:** do not disable composer/npm advisory audits, secret scan, static analysis, database migration checks, or tenant/auth/regression test code. This work does not fix the critical advisory on `main` (#121), historical key issue (#122), or workflow failures inside domain PRs.
+## Implementation
 
-## CI acceptance (fail closed)
+- Execute all ten suites once in mandatory full PHPUnit (PHP 8.4) with existing PCOV scope, emitting both Clover and JUnit.
+- Retain four independent core job names: PHPUnit, Coverage (80% minimum), PostgreSQL integration and migration smoke, MariaDB migration smoke. Preserve identical PHP/coverage config and existing test files, PostgreSQL priority suite commands, MariaDB schema smoke, and external CI security/lint/static/backup gates.
+- Remove ten repeated SQLite suite jobs, not ten suites. Reuse the suite evidence attester from PR #129 inside the full job; fail if any named suite has no successful JUnit execution evidence. Preserve negative test parity and intentional failing regression fixture, add coordinated omission and empty JUnit negative fixtures.
+- Run full tests on all PRs (including drafts) and main pushes. No skipping based on draft/risk or path. No new permanent PHPUnit cases or deletions. No fixed upper limit on future business-critical test cases.
+- PR #127 and #128 are older stacked experiments; do not merge them. PR #129 overlaps the new JUnit attestation and obsolete security changes; reconcile after this PR is verified, not by blanket merge.
 
-- [ ] Latest-head PR is marked **ready for review**, and full PHPUnit, >=80% scoped coverage, PostgreSQL/MariaDB, security audit, secret scanning, static, lint, and backup contract are all successful.
-- [ ] Workflow shows **no** `Named suites smoke` matrix, but full suite still includes Unit, Feature, Workflow, Tenant, Policy, Permission, Regression, Queue, ParallelWorkflow, ImportExport.
-- [ ] Both missing-suite negative fixture and intentionally failing PHPUnit assertion are detected.
-- [ ] A separate draft PR runs the new fast smoke, and expensive tests do not run until `ready_for_review`. A draft fast check alone is not acceptable merge evidence.
-- [ ] Check event `ready_for_review` triggers full tests and a new latest-commit set of statuses. If any trigger is missed or check is missing, block merge.
-- [ ] Measure before/after full-run wall clock, summed job elapsed, and median draft feedback over multiple attempts. Target draft fast <8min; benchmark, not assertion.
-- [ ] Rollback: revert this PR's changes to `.github/workflows/tests.yml` and `scripts/verify-phpunit-suite-parity.php`.
+## Governance and acceptance
 
-## Required rules and governance
+On 8 December 2026 Termalin read-only GitHub API inspection reported main protected=false and no active branch rules; required-status endpoint returned Branch not protected. No protection settings changed. This permits removing obsolete job names without silently breaking an existing required check, but does NOT authorize auto-merge. Before unattended merging, owner must enforce up-to-date required core and independent security/backup/static checks and reviews. Until then no merge without complete green evidence and explicit review.
 
-As of 25 Oct 2026 `main` reports `protected=false`. **Before relying on automated merge gating**, the owner must enable a branch protection rule or repository ruleset requiring PR reviews and successful up-to-date integration checks including `PHPUnit (PHP 8.4)`, `Coverage (80% minimum)`, `PostgreSQL integration and migration smoke`, `MariaDB migration smoke`, security, secret, static and other existing critical checks. Do not set `Fast PHP smoke (draft PR)` as the sole required status. Protect against direct pushes to `main`; use a consistent ruleset and require the checks to run on each ready head. Where settings cannot be changed through GitHub connection, owner/admin must configure and verify them separately. Until that rule exists, **PM manually enforces full green ready-to-merge checks** and must not merge on draft smoke or skipped tests.
+- [ ] Candidate full PHPUnit/coverage passes with unchanged suite selection, current test count/assertions and all ten JUnit attestations.
+- [ ] Both config omissions, intentionally failing regression and missing JUnit evidence are rejected.
+- [ ] PostgreSQL, MariaDB, scoped >=80% coverage, all security/quality/backup/lint/static/release gates pass on integrated candidate.
+- [ ] Measure actual four-job duration vs baseline; record exact head and actual checked-out integration SHA.
+- [ ] Review PR #135 dependency/backup stabilization; do not mark release ready based on test speed.
+- [ ] Independent review and manual merge decision. No production deployment.
 
-Do not alter deployment or live databases. All MySQL/MariaDB `migrate:fresh` commands in workflow operate only on disposable GitHub Actions database services. Never run on staging/production.
-
-## Not in scope
-
-- Eliminating the full PCOV pass on ready PRs: requires evidence-backed risk-tier strategy or stronger pre-merge verification.
-- Pruning PostgreSQL integration priority tests: no reduction approved.
-- Modifying backup/restore fixture workflows: investigate separately as Issue #115 phase 3.
-- Changing production secrets or rotating `APP_KEY`: Security #122 only.
+Rollback: revert only workflow, parity script and attester changes to restore named suite reruns. No application runtime, tests, schema, secrets or production data changes.
