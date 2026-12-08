@@ -3,6 +3,7 @@
 namespace Modules\Workflow\Services;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\DB;
 use Modules\Core\Models\User;
 use Modules\Workflow\Contracts\ProvidesWorkflowContext;
@@ -27,6 +28,12 @@ class DatabaseWorkflowInstanceStarter implements WorkflowInstanceStarter
 
     public function start(Workflow $workflow, User $requester, array $context = [], ?Model $subject = null, ?User $startedBy = null): WorkflowInstance
     {
+        // Validate the existing class-name storage contract before any writes.
+        // Strict morph lookup must not fail only after the instance is committed.
+        if ($subject !== null && Relation::getMorphedModel($subject::class) !== $subject::class) {
+            throw new WorkflowConfigurationException('Workflow subject type is not registered.');
+        }
+
         /** @var WorkflowInstance $instance */
         $instance = DB::transaction(function () use ($workflow, $requester, $context, $subject, $startedBy): WorkflowInstance {
             $workflow = $workflow->fresh(['steps.outgoingTransitions', 'transitions', 'automatedActions']);
