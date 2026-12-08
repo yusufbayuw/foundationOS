@@ -27,11 +27,14 @@ use Modules\Workflow\Contracts\WorkflowAssigneeResolver;
 use Modules\Workflow\Contracts\WorkflowDynamicAssigneeResolver;
 use Modules\Workflow\Contracts\WorkflowInstanceStarter;
 use Modules\Workflow\Enums\WorkflowDefinitionStatus;
+use Modules\Workflow\Events\WorkflowStarted;
 use Modules\Workflow\Exceptions\WorkflowAuthorizationException;
 use Modules\Workflow\Exceptions\WorkflowConfigurationException;
+use Modules\Workflow\Listeners\RunWorkflowAutomatedActions;
 use Modules\Workflow\Models\Workflow;
 use Modules\Workflow\Models\WorkflowInstance;
 use Modules\Workflow\Models\WorkflowStep;
+use Modules\Workflow\Services\WorkflowAutomatedActionRunner;
 use Tests\TestCase;
 
 class WorkflowGuardrailsTest extends TestCase
@@ -125,6 +128,31 @@ class WorkflowGuardrailsTest extends TestCase
         }
         $this->assertSame($instanceCount, WorkflowInstance::query()->count());
         $this->assertSame('draft', $foreignRequisition->fresh()->status);
+
+        // Queued automation binds the persisted event tenant, even when a
+        // reused worker/synchronous dispatch has another tenant and team.
+        $observed = [];
+        $runner = $this->createMock(WorkflowAutomatedActionRunner::class);
+        $runner->expects($this->once())->method('run')->willReturnCallback(
+            function (WorkflowInstance $actual, string $trigger, array $context) use (&$observed): void {
+                $observed = [app(CurrentTenant::class)->id(), (int) getPermissionsTeamId(), $actual->getKey(), $trigger, $context['actor_id']];
+            },
+        );
+        $previousTeamId = getPermissionsTeamId();
+
+        try {
+            setPermissionsTeamId($foreignTenant->id);
+            app(CurrentTenant::class)->forTenant($foreignTenant, function () use ($runner, $instance, $requester, $foreignTenant): void {
+                (new RunWorkflowAutomatedActions($runner))->handle(new WorkflowStarted($instance, $requester));
+
+                $this->assertSame($foreignTenant->id, app(CurrentTenant::class)->id());
+                $this->assertSame($foreignTenant->id, (int) getPermissionsTeamId());
+            });
+        } finally {
+            setPermissionsTeamId($previousTeamId);
+        }
+
+        $this->assertSame([$tenant->id, $tenant->id, $instance->id, 'started', $requester->id], $observed);
 
         // Unknown model classes must not get a persisted workflow instance.
         $unregistered = SubscriptionPlan::query()->findOrFail($tenant->subscription_plan_id);
