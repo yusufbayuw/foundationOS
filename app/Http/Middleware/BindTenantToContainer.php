@@ -36,18 +36,28 @@ class BindTenantToContainer
 
         $previousTenantId = $this->currentTenant->id();
         $newTenantId = $tenant->getKey();
+        $userId = auth()->id();
+        $sessionKey = $userId !== null && $request->hasSession() ? 'foundationos.last_tenant.'.$userId : null;
 
-        return $this->currentTenant->forTenant($tenant, function () use ($request, $next, $previousTenantId, $newTenantId): Response {
+        if ($sessionKey !== null) {
+            $previousTenantId = $request->session()->get($sessionKey, $previousTenantId);
+        }
+
+        return $this->currentTenant->forTenant($tenant, function () use ($request, $next, $previousTenantId, $newTenantId, $userId, $sessionKey): Response {
             try {
                 if ($previousTenantId !== $newTenantId) {
                     event(new TenantSwitched(
                         newTenantId: $newTenantId,
                         previousTenantId: $previousTenantId,
-                        userId: auth()->id(),
+                        userId: $userId,
                     ));
                 }
             } catch (\Throwable) {
                 // Preserve existing best-effort tenant-switch audit behavior.
+            }
+
+            if ($sessionKey !== null) {
+                $request->session()->put($sessionKey, $newTenantId);
             }
 
             return $next($request);
