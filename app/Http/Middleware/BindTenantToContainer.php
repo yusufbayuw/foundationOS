@@ -20,29 +20,37 @@ class BindTenantToContainer
 
     public function handle(Request $request, Closure $next): Response
     {
+        $tenant = null;
+
         if (class_exists(Filament::class)) {
             try {
                 $tenant = Filament::getTenant();
-
-                if ($tenant !== null) {
-                    $previousTenantId = $this->currentTenant->id();
-                    $newTenantId = $tenant->getKey();
-
-                    $this->currentTenant->set($tenant);
-
-                    if ($previousTenantId !== $newTenantId) {
-                        event(new TenantSwitched(
-                            newTenantId: $newTenantId,
-                            previousTenantId: $previousTenantId,
-                            userId: auth()->id(),
-                        ));
-                    }
-                }
             } catch (\Throwable) {
-                // no-op: no tenant context available
+                // no tenant context available
             }
         }
 
-        return $next($request);
+        if ($tenant === null) {
+            return $next($request);
+        }
+
+        $previousTenantId = $this->currentTenant->id();
+        $newTenantId = $tenant->getKey();
+
+        return $this->currentTenant->forTenant($tenant, function () use ($request, $next, $previousTenantId, $newTenantId): Response {
+            try {
+                if ($previousTenantId !== $newTenantId) {
+                    event(new TenantSwitched(
+                        newTenantId: $newTenantId,
+                        previousTenantId: $previousTenantId,
+                        userId: auth()->id(),
+                    ));
+                }
+            } catch (\Throwable) {
+                // Preserve existing best-effort tenant-switch audit behavior.
+            }
+
+            return $next($request);
+        });
     }
 }
