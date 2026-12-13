@@ -9,6 +9,7 @@ use Filament\Facades\Filament;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Modules\Core\Models\Tenant;
+use Modules\Core\Models\User;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
@@ -51,6 +52,47 @@ class BindTenantToContainerTest extends TestCase
             }
 
             $this->assertSame(101, $current->id());
+        } finally {
+            $current->forget();
+        }
+    }
+
+    public function test_session_records_switch_after_context_is_restored(): void
+    {
+        Event::fake([TenantSwitched::class]);
+
+        $user = new User;
+        $user->forceFill(['id' => 404]);
+        $this->actingAs($user);
+
+        $current = app(CurrentTenant::class);
+        $current->forget();
+        $tenantA = new Tenant;
+        $tenantA->forceFill(['id' => 202]);
+        $tenantB = new Tenant;
+        $tenantB->forceFill(['id' => 303]);
+        $activeTenant = $tenantA;
+
+        Filament::shouldReceive('getTenant')->andReturnUsing(function () use (&$activeTenant): Tenant {
+            return $activeTenant;
+        });
+
+        $session = app('session')->driver();
+        $middleware = new BindTenantToContainer($current);
+
+        try {
+            $requestA = Request::create('/');
+            $requestA->setLaravelSession($session);
+            $middleware->handle($requestA, fn (): Response => new Response);
+
+            $activeTenant = $tenantB;
+            $requestB = Request::create('/');
+            $requestB->setLaravelSession($session);
+            $middleware->handle($requestB, fn (): Response => new Response);
+
+            Event::assertDispatched(TenantSwitched::class, fn (TenantSwitched $event): bool => $event->previousTenantId === 202
+                && $event->newTenantId === 303
+                && $event->userId === 404);
         } finally {
             $current->forget();
         }
