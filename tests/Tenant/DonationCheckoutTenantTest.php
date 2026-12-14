@@ -34,7 +34,8 @@ class DonationCheckoutTenantTest extends TestCase
 
         $this->postJson('/donation/checkout', $payload)
             ->assertUnprocessable()
-            ->assertJsonValidationErrors('campaign_id');
+            ->assertJsonPath('error.code', 'validation_failed')
+            ->assertJsonStructure(['error' => ['details' => ['campaign_id']]]);
 
         $this->assertDatabaseCount('donors', 0);
         $this->assertDatabaseCount('donations', 0);
