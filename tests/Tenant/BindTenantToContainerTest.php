@@ -16,6 +16,11 @@ use Tests\TestCase;
 
 class BindTenantToContainerTest extends TestCase
 {
+    public function test_tenant_switch_audit_listener_registered_once(): void
+    {
+        $this->assertCount(1, Event::getListeners(TenantSwitched::class));
+    }
+
     public function test_request_restores_prior_context_even_when_downstream_throws(): void
     {
         Event::fake([TenantSwitched::class]);
