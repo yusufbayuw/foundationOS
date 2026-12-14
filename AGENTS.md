@@ -571,3 +571,22 @@ Key config options in `config/activitylog.php`:
 ## FoundationOS domain knowledge and release gates
 
 For domain/business changes, follow `docs/knowledge-factory/README.md` and its governance/evidence protocol. Do not infer institutional policy or legal/accounting correctness solely from existing code. Reconcile existing issues/PRs before starting, record source and rule IDs plus independently derived acceptance tests, respect private-data boundaries, and never self-certify or promote maturity without review evidence. Run `python3 scripts/validate-knowledge-factory.py` when updating the module registry. No automatic merge or production deployment.
+
+
+## Lean specialist handoff
+
+Use the existing Knowledge Factory council (`docs/knowledge-factory/council.json`); specialist roles are perspectives, not additional workers or application roles. Select one lead and only the relevant specialist perspectives for each issue. Use the existing issue, branch and PR, not a parallel workflow.
+
+| Work | Lead | Review focus |
+| --- | --- | --- |
+| Product and workflow | Business analyst / relevant domain specialist | User journey, policy, acceptance criteria |
+| Forms and UI | Laravel/Filament engineer | UI/UX, domain, role-specific happy path |
+| API, jobs and tenancy | Engineer | Security, data integrity, QA |
+| Finance and data | Engineer / database specialist | Accounting or relevant domain, reconciliation, authorization |
+| CI, release and recovery | DevOps/SRE | QA, operational evidence and rollback |
+| User documentation | Analyst or technical writer perspective | Accuracy, simplicity and existing workflows |
+
+On each task, record the issue, selected perspectives, exact baseline, small change scope and acceptance criteria. The implementing worker checks relevant domain rules and existing conventions. A different worker or human reviewer independently examines the exact candidate, including necessary negative cases; report actual checks and missing evidence with GO/HOLD. Do not call the same worker's self-review independent.
+
+Use at most the existing two workers; combine perspectives in the same job when useful. Prefer small reversible changes and existing tests over new frameworks, services, dashboards or application roles. Preserve the existing governance, human sign-offs, authorization, sandbox, resource and release controls. This guidance grants no additional permissions and does not authorize merge or deployment.
+
