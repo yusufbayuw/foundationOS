@@ -3,6 +3,7 @@
 namespace Tests\Workflow;
 
 use App\Support\CurrentTenant;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Notification;
@@ -91,6 +92,16 @@ class WorkflowSecurityTest extends TestCase
             $actionData = ['approval_note' => 'Valid approval note.'];
 
             $assertDenied(fn () => $engine->reassign($assignment, $user, $foreignUser));
+            $assertDenied(fn () => $engine->reassign($assignment, $user, $superAdmin));
+
+            app(CurrentTenant::class)->forTenant($foreignTenant, function () use ($engine, $assignment, $user, $otherMember): void {
+                try {
+                    $engine->reassign($assignment, $user, $otherMember);
+                    $this->fail('A workflow outside the active tenant was reassigned.');
+                } catch (ModelNotFoundException $exception) {
+                    $this->assertSame(WorkflowInstance::class, $exception->getModel());
+                }
+            });
 
             // A persisted pending assignment is not permission after expiry.
             $membership->update(['expires_at' => now()->subMinute()]);
@@ -119,6 +130,18 @@ class WorkflowSecurityTest extends TestCase
             $replacement = $engine->reassign($assignment, $user, $otherMember);
             $this->assertSame($otherMember->id, $replacement->assigned_to_id);
             $this->assertSame(WorkflowAssignmentStatus::Cancelled, $assignment->fresh()->status);
+            $reassignmentLogCount = $instance->logs()->count();
+
+            try {
+                $engine->reassign($assignment, $otherMember, $user);
+                $this->fail('A cancelled workflow assignment was reassigned.');
+            } catch (WorkflowAuthorizationException $exception) {
+                $this->assertSame('Only a pending workflow assignment can be reassigned.', $exception->getMessage());
+            }
+
+            $this->assertSame(WorkflowAssignmentStatus::Cancelled, $assignment->fresh()->status);
+            $this->assertSame(2, $instance->assignments()->count());
+            $this->assertSame($reassignmentLogCount, $instance->logs()->count());
 
             $completed = $engine->advance($instance, 'approve', $actionData, $otherMember);
             $this->assertSame(WorkflowInstanceStatus::Completed, $completed->status);

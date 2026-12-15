@@ -373,6 +373,11 @@ class DatabaseWorkflowEngine implements WorkflowEngine
             $assignment->setRelation('instance', $instance);
 
             $this->authorizeActor($instance, $actor);
+
+            if ($assignment->status !== WorkflowAssignmentStatus::Pending) {
+                throw new WorkflowAuthorizationException('Only a pending workflow assignment can be reassigned.');
+            }
+
             $targetUser = $this->actionGuard->assertActiveTenantUser($targetUser, $instance->tenant_id);
 
             $assignment->forceFill([
