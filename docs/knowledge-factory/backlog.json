@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "baseline_sha": "d66f95fd659c439a8b6aa146099eb9429f59b34a",
+  "as_of": "2026-12-07",
+  "policy": "Reuse existing issues and PRs; inspect exact head and main before changes. State is triage, not verified closure.",
+  "wave0": [
+    {
+      "rank": 1,
+      "issues": [
+        121
+      ],
+      "prs": [
+        135
+      ],
+      "action": "Reconcile pinned dependency against advisory and exact-head mandatory audit; repair PostgreSQL backup contract independently where possible",
+      "exit": "Audits and exact-head CI green; compatibility and rollback evidence"
+    },
+    {
+      "rank": 2,
+      "issues": [
+        122
+      ],
+      "prs": [
+        125
+      ],
+      "action": "Confirm historical key classification with authorized operator; do not reveal or rotate key",
+      "exit": "Environment MATCH/NO MATCH/NOT VERIFIED classification; approved remediation if required"
+    },
+    {
+      "rank": 3,
+      "issues": [
+        98,
+        76,
+        85,
+        97,
+        91,
+        93,
+        90,
+        88,
+        86,
+        89,
+        72
+      ],
+      "prs": [
+        94,
+        109,
+        80
+      ],
+      "action": "Reconcile platform authorization, tenancy, ingress and sensitive data backlog",
+      "exit": "Negative tenant/role tests; no open relevant P0"
+    },
+    {
+      "rank": 4,
+      "issues": [
+        115,
+        73
+      ],
+      "prs": [
+        126,
+        127,
+        128,
+        129
+      ],
+      "action": "Compare legacy proposed test changes with main consolidation #134; no test suppression or blindly merging obsolete PRs",
+      "exit": "Risk coverage and scenario inventory; exact-head test evidence"
+    },
+    {
+      "rank": 5,
+      "issues": [
+        74
+      ],
+      "prs": [
+        124
+      ],
+      "action": "Isolated staging preflight, restore drill, queue and scheduler contract; no live changes",
+      "exit": "Verified staging and recovery evidence"
+    },
+    {
+      "rank": 6,
+      "issues": [
+        131,
+        132
+      ],
+      "prs": [
+        136,
+        95,
+        103
+      ],
+      "action": "First domain research lanes: vendor bill posting and inventory valuation; review existing branches first",
+      "exit": "Source-reviewed business rules plus independently derived tests and regression proof"
+    }
+  ],
+  "release_waves": [
+    {
+      "wave": 1,
+      "issue": 81
+    },
+    {
+      "wave": 2,
+      "issue": 82
+    },
+    {
+      "wave": 3,
+      "issue": 83
+    },
+    {
+      "wave": 4,
+      "issue": 84
+    }
+  ],
+  "no_auto_merge": true
+}

@@ -7,7 +7,7 @@ use Closure;
 
 /**
  * Job middleware that binds CurrentTenant around the wrapped job's handle()
- * and restores the previous state afterwards.
+ * and restores the previous tenant and permission team afterwards.
  */
 class WithTenantContext
 {
@@ -19,6 +19,19 @@ class WithTenantContext
             return $next($job);
         }
 
-        return app(CurrentTenant::class)->forTenant($this->tenantId, fn () => $next($job));
+        $previousTeamId = getPermissionsTeamId();
+        $user = auth()->hasUser() ? auth()->user() : null;
+
+        return app(CurrentTenant::class)->forTenant($this->tenantId, function () use ($job, $next, $previousTeamId, $user): mixed {
+            try {
+                setPermissionsTeamId($this->tenantId);
+                $user?->unsetRelation('roles')->unsetRelation('permissions');
+
+                return $next($job);
+            } finally {
+                setPermissionsTeamId($previousTeamId);
+                $user?->unsetRelation('roles')->unsetRelation('permissions');
+            }
+        });
     }
 }

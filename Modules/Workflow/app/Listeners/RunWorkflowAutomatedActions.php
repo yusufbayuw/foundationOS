@@ -2,7 +2,8 @@
 
 namespace Modules\Workflow\Listeners;
 
-use App\Concerns\InteractsWithTenant;
+use App\Exceptions\MissingTenantContextException;
+use App\Queue\Middleware\WithTenantContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Modules\Workflow\Enums\WorkflowInstanceStatus;
@@ -11,31 +12,39 @@ use Modules\Workflow\Events\WorkflowCancelled;
 use Modules\Workflow\Events\WorkflowReturned;
 use Modules\Workflow\Events\WorkflowSlaBreached;
 use Modules\Workflow\Events\WorkflowStarted;
+use Modules\Workflow\Models\WorkflowInstance;
 use Modules\Workflow\Services\WorkflowAutomatedActionRunner;
 use Throwable;
 
 class RunWorkflowAutomatedActions implements ShouldQueue
 {
-    use InteractsWithTenant, Queueable;
+    use Queueable;
 
     public function __construct(private readonly WorkflowAutomatedActionRunner $runner) {}
 
     public function handle(object $event): void
     {
-        if (property_exists($event, 'instance') && $event->instance?->tenant_id) {
-            $this->onTenant((int) $event->instance->tenant_id);
+        // Bind from the event at execution time, including already queued
+        // listeners. Setting a tenant property inside handle() is too late.
+        $instance = $event->instance ?? null;
+        $tenantId = $instance instanceof WorkflowInstance ? $instance->getAttribute('tenant_id') : null;
+
+        if (! $instance instanceof WorkflowInstance || ! $instance->exists || ! is_numeric($tenantId) || (int) $tenantId <= 0) {
+            throw new MissingTenantContextException(WorkflowInstance::class);
         }
 
-        try {
-            $this->runForEvent($event);
-        } catch (Throwable $exception) {
-            report($exception);
-        }
+        (new WithTenantContext((int) $tenantId))->handle($event, function () use ($event): void {
+            try {
+                $this->runForEvent($event);
+            } catch (Throwable $exception) {
+                report($exception);
+            }
+        });
     }
 
     protected function runForEvent(object $event): void
     {
-        $instance = $event->instance->fresh();
+        $instance = WorkflowInstance::query()->findOrFail($event->instance->getKey());
 
         match (true) {
             $event instanceof WorkflowStarted => $this->runner->run($instance, 'started', [

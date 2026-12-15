@@ -5,6 +5,7 @@ namespace Modules\Donation\Http\Controllers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Validation\Rule;
 use Modules\Donation\Services\DonationCheckoutService;
 use Throwable;
 
@@ -18,7 +19,7 @@ class DonationCheckoutController extends Controller
     {
         $validated = $request->validate([
             'tenant_id' => ['required', 'integer', 'exists:tenants,id'],
-            'campaign_id' => ['required', 'integer', 'exists:campaigns,id'],
+            'campaign_id' => ['required', 'integer', Rule::exists('campaigns', 'id')->where('tenant_id', $request->integer('tenant_id'))],
             'amount' => ['required', 'numeric', 'min:1'],
             'donor.name' => ['nullable', 'string', 'max:255'],
             'donor.email' => ['nullable', 'email', 'max:255'],

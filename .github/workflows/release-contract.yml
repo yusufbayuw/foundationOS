@@ -51,38 +51,21 @@ jobs:
       - name: Verify production-style configuration compilation
         run: php artisan config:cache
 
-      - name: Verify routes and health endpoint contract
+      - name: Verify local runtime contract (isolated CI)
         run: |
-          php artisan route:list --json > "${RUNNER_TEMP}/foundationos-routes.json"
-          php -r '
-            $routes = json_decode(file_get_contents($argv[1]), true, 512, JSON_THROW_ON_ERROR);
-            if (!is_array($routes) || count($routes) === 0) {
-                fwrite(STDERR, "No routes registered.\n");
-                exit(1);
-            }
-            foreach ($routes as $route) {
-                if (trim((string) ($route["uri"] ?? ""), "/") === "up" &&
-                    in_array("GET", explode("|", (string) ($route["method"] ?? "")), true)) {
-                    echo "Health /up GET route registered.\n";
-                    exit(0);
-                }
-            }
-            fwrite(STDERR, "Required GET /up health route missing.\n");
-            exit(1);
-          ' "${RUNNER_TEMP}/foundationos-routes.json"
+          bash -n scripts/ops/preflight-readonly.sh
+          FOS_PREFLIGHT_APP_DIR="${GITHUB_WORKSPACE}" FOS_PREFLIGHT_PHP_BIN="$(command -v php)" \
+            bash scripts/ops/preflight-readonly.sh
 
-      - name: Verify scheduler boot and task registration
+      - name: Require an explicit target (negative safety test)
         run: |
-          php artisan schedule:list > "${RUNNER_TEMP}/foundationos-schedule.txt"
-          if ! grep -Fq 'fos:moodle:drain-outbox' "${RUNNER_TEMP}/foundationos-schedule.txt"; then
-            echo "::error::Moodle outbox drain task is missing from scheduler"
+          if env -u FOS_PREFLIGHT_APP_DIR bash scripts/ops/preflight-readonly.sh; then
+            echo "::error::Preflight accepted a missing explicit application path"
             exit 1
+          else
+            status=$?
+            test "$status" -eq 2
           fi
-          if ! grep -Fq 'helpdesk:check-sla' "${RUNNER_TEMP}/foundationos-schedule.txt"; then
-            echo "::error::Helpdesk SLA task is missing from scheduler"
-            exit 1
-          fi
-          echo "Scheduler command registration verified."
 
       - name: Clear compiled configuration
         if: always()

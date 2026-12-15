@@ -1,6 +1,6 @@
 # Historical CI APP_KEY reuse verification — #122
 
-**Date:** 2026-10-25  
+**Date:** 2026-10-25
 **Status:** Key exposure in public Git history confirmed; **production/staging equivalence NOT VERIFIED**. Do not close #122 on Git-only evidence.
 
 ## Verified evidence (without disclosing any secret)

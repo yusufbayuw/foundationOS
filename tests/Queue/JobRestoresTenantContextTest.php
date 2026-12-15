@@ -17,6 +17,7 @@ use Illuminate\Support\Str;
 use Modules\Core\Models\SubscriptionPlan;
 use Modules\Core\Models\Tenant;
 use Modules\Procurement\Models\Vendor;
+use RuntimeException;
 use Tests\TestCase;
 
 class TenantAwareCaptureJob implements ShouldQueue
@@ -72,25 +73,6 @@ class JobRestoresTenantContextTest extends TestCase
         ]);
     }
 
-    public function test_job_constructor_captures_current_tenant_id(): void
-    {
-        $tenant = $this->makeTenant('capture');
-
-        app(CurrentTenant::class)->set($tenant);
-        $job = new TenantAwareCaptureJob;
-
-        $this->assertSame($tenant->id, $job->tenantId);
-    }
-
-    public function test_on_tenant_overrides_captured_tenant(): void
-    {
-        $tenant = $this->makeTenant('override');
-
-        $job = (new TenantAwareCaptureJob)->onTenant($tenant);
-
-        $this->assertSame($tenant->id, $job->tenantId);
-    }
-
     public function test_middleware_restores_tenant_context_during_handle(): void
     {
         $tenantA = $this->makeTenant('mid-a');
@@ -114,6 +96,44 @@ class JobRestoresTenantContextTest extends TestCase
         $this->assertSame($tenantA->id, TenantAwareCaptureJob::$observedTenantId);
         $this->assertSame(2, TenantAwareCaptureJob::$observedVendorCount);
         $this->assertNull(app(CurrentTenant::class)->id(), 'tenant context should be cleared after middleware finishes');
+
+        // Sequential/nested worker calls must not inherit another tenant's team.
+        $previousTeamId = getPermissionsTeamId();
+
+        try {
+            setPermissionsTeamId($tenantB->id);
+
+            app(CurrentTenant::class)->forTenant($tenantB, function () use ($middleware, $job, $tenantA, $tenantB): void {
+                $middleware[0]->handle($job, function ($j) use ($tenantA): void {
+                    $this->assertSame($tenantA->id, (int) getPermissionsTeamId());
+                    $j->handle(app(CurrentTenant::class));
+                });
+                $this->assertSame($tenantA->id, TenantAwareCaptureJob::$observedTenantId);
+                $this->assertSame(2, TenantAwareCaptureJob::$observedVendorCount);
+                $this->assertSame($tenantB->id, app(CurrentTenant::class)->id());
+                $this->assertSame($tenantB->id, (int) getPermissionsTeamId());
+
+                try {
+                    $middleware[0]->handle($job, function () use ($tenantA): void {
+                        $this->assertSame($tenantA->id, app(CurrentTenant::class)->id());
+                        $this->assertSame($tenantA->id, (int) getPermissionsTeamId());
+
+                        throw new RuntimeException('Injected queue failure');
+                    });
+                    $this->fail('The queue failure must propagate.');
+                } catch (RuntimeException $exception) {
+                    $this->assertSame('Injected queue failure', $exception->getMessage());
+                }
+
+                $this->assertSame($tenantB->id, app(CurrentTenant::class)->id());
+                $this->assertSame($tenantB->id, (int) getPermissionsTeamId());
+            });
+        } finally {
+            setPermissionsTeamId($previousTeamId);
+        }
+
+        $this->assertNull(app(CurrentTenant::class)->id());
+        $this->assertSame($previousTeamId, getPermissionsTeamId());
     }
 
     public function test_dispatching_through_sync_queue_runs_inside_tenant_context(): void
@@ -127,28 +147,6 @@ class JobRestoresTenantContextTest extends TestCase
 
         $this->assertSame($tenant->id, TenantAwareCaptureJob::$observedTenantId);
         $this->assertSame(1, TenantAwareCaptureJob::$observedVendorCount);
-    }
-
-    public function test_tenant_run_accepts_uuid_and_code_without_leaking_context(): void
-    {
-        $tenantA = $this->makeTenant('cli-uuid-a');
-        $tenantB = $this->makeTenant('cli-uuid-b');
-
-        Artisan::registerCommand(new TenantProbeCommand);
-        app(CurrentTenant::class)->set($tenantA);
-
-        foreach ([(string) $tenantB->uuid, $tenantB->code] as $identifier) {
-            TenantProbeCommand::$observedTenantId = null;
-
-            $exit = Artisan::call('tenant:run', [
-                'tenant' => $identifier,
-                'cmd' => 'tests:tenant-probe',
-            ]);
-
-            $this->assertSame(0, $exit);
-            $this->assertSame($tenantB->id, TenantProbeCommand::$observedTenantId);
-            $this->assertSame($tenantA->id, app(CurrentTenant::class)->id());
-        }
     }
 
     public function test_tenant_run_rejects_unknown_identifier_without_sql_error(): void

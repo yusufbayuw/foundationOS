@@ -2,8 +2,6 @@
 
 namespace App\Providers;
 
-use App\Events\TenantSwitched;
-use App\Listeners\LogTenantSwitchAudit;
 use App\Models\Permission;
 use App\Models\PersonalAccessToken;
 use App\Models\Role;
@@ -47,6 +45,7 @@ use Modules\Campus\Models\CourseOfferingLecturer;
 use Modules\Campus\Models\StudyPlan;
 use Modules\Campus\Models\StudyPlanItem;
 use Modules\Campus\Models\StudyProgram;
+use Modules\Campus\Models\Thesis;
 use Modules\Core\Models\AcademicPeriod;
 use Modules\Core\Models\Organization;
 use Modules\Core\Models\SubscriptionLog;
@@ -56,6 +55,8 @@ use Modules\Donation\Models\Campaign;
 use Modules\Donation\Models\Donation;
 use Modules\Donation\Policies\CampaignPolicy;
 use Modules\Donation\Policies\DonationPolicy;
+use Modules\Employee\Models\LeaveRequest;
+use Modules\Employee\Models\SalarySlip;
 use Modules\Enrollment\Models\Applicant;
 use Modules\Event\Models\Event as AppEvent;
 use Modules\Event\Policies\EventPolicy;
@@ -81,6 +82,7 @@ use Modules\Monitoring\Listeners\LogSecurityAuthEvents;
 use Modules\Procurement\Models\GoodsReceipt;
 use Modules\Procurement\Models\GoodsReceiptItem;
 use Modules\Procurement\Models\PurchaseOrder;
+use Modules\Procurement\Models\PurchaseRequisition;
 use Modules\Procurement\Models\Vendor;
 use Modules\Procurement\Models\VendorBill;
 use Modules\Sales\Models\SalesOrder;
@@ -149,7 +151,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Voucher::class, VoucherPolicy::class);
         Gate::policy(VoucherClaim::class, VoucherClaimPolicy::class);
 
-        Relation::enforceMorphMap([
+        $morphMap = [
             'user' => User::class,
             'tenant' => Tenant::class,
             'organization' => Organization::class,
@@ -182,9 +184,23 @@ class AppServiceProvider extends ServiceProvider
             'stock_move' => StockMove::class,
             'stock_adjustment' => StockAdjustment::class,
             'workflow_instance' => WorkflowInstance::class,
-        ]);
+            // These existing workflow subjects are persisted as class names.
+            PurchaseRequisition::class => PurchaseRequisition::class,
+            LeaveRequest::class => LeaveRequest::class,
+            SalarySlip::class => SalarySlip::class,
+            StudentGrade::class => StudentGrade::class,
+            Thesis::class => Thesis::class,
+        ];
 
-        Event::listen(TenantSwitched::class, LogTenantSwitchAudit::class);
+        // Laravel 13.45 requires an exact map key when reading polymorphic types.
+        // Accept legacy class names only for explicitly registered models, while
+        // preserving the original alias as the first key for each mapped model.
+        foreach (array_values($morphMap) as $model) {
+            $morphMap[$model] ??= $model;
+        }
+
+        Relation::enforceMorphMap($morphMap);
+
         Event::listen(Failed::class, [LogSecurityAuthEvents::class, 'handleFailed']);
         Event::listen(Lockout::class, [LogSecurityAuthEvents::class, 'handleLockout']);
         Event::listen(Login::class, [LogSecurityAuthEvents::class, 'handleLogin']);
