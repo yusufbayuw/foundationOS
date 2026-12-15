@@ -8,15 +8,15 @@ import sys
 from xml.etree import ElementTree
 
 
-WORKFLOW_KEY_REFERENCE = re.compile(r"\bAPP_KEY\b")
+WORKFLOW_KEY_REFERENCE = re.compile(r"\bAPP_KEY\b", re.IGNORECASE)
 DOTENV_KEY_ASSIGNMENT = re.compile(r"(?m)^[ \t]*(?:export[ \t]+)?APP_KEY[ \t]*=[ \t]*([^\r\n]*)")
 
 
+EMPTY_DOTENV_VALUE = re.compile(r"""(?:''|""|null|~)?(?:[ \t]*#.*)?""")
+
+
 def nonempty_assignment(value: str) -> bool:
-    value = value.strip()
-
-    return not value.startswith("#") and value.strip("'\"").strip() not in ("", "null", "~")
-
+    return EMPTY_DOTENV_VALUE.fullmatch(value.strip()) is None
 
 def tracked_files(*patterns: str) -> list[Path]:
     result = subprocess.run(["git", "ls-files", "-z", "--", *patterns], capture_output=True, check=True)
