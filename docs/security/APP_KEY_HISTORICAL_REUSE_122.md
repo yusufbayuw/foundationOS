@@ -3,6 +3,9 @@
 **Date:** 2026-10-25
 **Status:** Key exposure in public Git history confirmed; **production/staging equivalence NOT VERIFIED**. Do not close #122 on Git-only evidence.
 
+
+Database CI jobs call the shared key generator. The CI guard keeps direct application key handling out of workflow YAML and literal values out of PHPUnit and dotenv configuration.
+
 ## Verified evidence (without disclosing any secret)
 
 - The old workflow at the commit immediately before PR #120 contained a literal Laravel `APP_KEY`.

@@ -128,59 +128,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Reject static APP_KEY across workflows and test configuration
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-          import sys
-          from xml.etree import ElementTree
-
-          def nonempty(value):
-              return value.strip().strip("'\"").strip() not in ('', 'null', '~') and not value.lstrip().startswith('#')
-
-          workflow_assignment = re.compile(
-              r'(?m)(?:^[ \t]*(?:-[ \t]+)?(?:run:[ \t]*)?|[;&|][ \t]*)'
-              r'(?:(?:export|env)[ \t]+)?["\x27]?APP_KEY["\x27]?[ \t]*([:=])[ \t]*([^\r\n;&|]*)'
-          )
-          inline_mapping = re.compile(r'[{,][ \t]*["\x27]?APP_KEY["\x27]?[ \t]*(:)[ \t]*([^\r\n,}]+)')
-
-          def static_workflow_key(path):
-              content = path.read_text(encoding='utf-8')
-              for separator, value in workflow_assignment.findall(content) + inline_mapping.findall(content):
-                  if not nonempty(value):
-                      continue
-                  value = value.strip()
-                  if separator == ':' and value.strip("'\"").startswith('$' + '{{'):
-                      continue
-                  if separator == '=' and value.startswith(('$', '"$')):
-                      continue
-                  return True
-              return False
-
-          workflows = list(Path('.github/workflows').glob('*.yml'))
-          workflows += list(Path('.github/workflows').glob('*.yaml'))
-          leaked = any(static_workflow_key(path) for path in workflows)
-
-          phpunit_files = list(Path('.').glob('phpunit*.xml'))
-          leaked_phpunit = any(
-              entry.tag in ('env', 'server')
-              and entry.get('name') == 'APP_KEY'
-              and bool((entry.get('value') or '').strip())
-              for path in phpunit_files
-              for entry in ElementTree.parse(path).iter()
-          )
-
-          dotenv_assignment = re.compile(r'(?m)^[ \t]*(?:export[ \t]+)?APP_KEY[ \t]*=[ \t]*([^\r\n]*)')
-          leaked_dotenv = any(
-              nonempty(value)
-              for path in Path('.').glob('.env*') if path.is_file()
-              for value in dotenv_assignment.findall(path.read_text(encoding='utf-8'))
-          )
-          if leaked or leaked_phpunit or leaked_dotenv:
-              print('::error::A tracked test/CI configuration contains a non-empty static APP_KEY. Use per-job generated keys.')
-              sys.exit(1)
-          PY
+      - name: Check CI application key configuration
+        run: python3 scripts/security/check-ci-app-key.py
 
       - name: Show CI context
         run: |
