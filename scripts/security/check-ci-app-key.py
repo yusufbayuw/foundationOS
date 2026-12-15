@@ -1,7 +1,9 @@
 """Check that CI workflows delegate Laravel key handling to the CI helper."""
 
+import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 from xml.etree import ElementTree
 
@@ -16,17 +18,26 @@ def nonempty_assignment(value: str) -> bool:
     return not value.startswith("#") and value.strip("'\"").strip() not in ("", "null", "~")
 
 
+def tracked_files(*patterns: str) -> list[Path]:
+    result = subprocess.run(["git", "ls-files", "-z", "--", *patterns], capture_output=True, check=True)
+
+    return [Path(os.fsdecode(path)) for path in result.stdout.split(b"\0") if path]
+
+
+def read_fixture(path: Path) -> str:
+    if path.is_symlink():
+        raise OSError("Configuration fixtures must be files within the checkout")
+
+    return path.read_text(encoding="utf-8")
+
+
 def has_inline_workflow_key() -> bool:
-    workflows = Path(".github/workflows")
+    workflows = tracked_files(".github/workflows/*.yml", ".github/workflows/*.yaml")
 
-    if not workflows.is_dir():
-        raise FileNotFoundError("GitHub workflow directory is missing")
+    if not workflows:
+        raise FileNotFoundError("GitHub workflow fixtures are missing")
 
-    return any(
-        WORKFLOW_KEY_REFERENCE.search(path.read_text(encoding="utf-8"))
-        for pattern in ("*.yml", "*.yaml")
-        for path in workflows.glob(pattern)
-    )
+    return any(WORKFLOW_KEY_REFERENCE.search(re.sub(r"\\\r?\n[ \t]*", "", read_fixture(path))) for path in workflows)
 
 
 def has_static_phpunit_key() -> bool:
@@ -34,18 +45,17 @@ def has_static_phpunit_key() -> bool:
         entry.tag in ("env", "server")
         and entry.get("name") == "APP_KEY"
         and bool((entry.get("value") or "").strip())
-        for path in Path(".").glob("phpunit*.xml")
-        for entry in ElementTree.parse(path).iter()
+        for path in tracked_files("phpunit*.xml") if path.parent == Path(".")
+        for entry in ElementTree.fromstring(read_fixture(path)).iter()
     )
 
 
 def has_static_dotenv_key() -> bool:
     return any(
         nonempty_assignment(value)
-        for path in Path(".").glob(".env*") if path.is_file()
-        for value in DOTENV_KEY_ASSIGNMENT.findall(path.read_text(encoding="utf-8"))
+        for path in tracked_files(".env*") if path.parent == Path(".")
+        for value in DOTENV_KEY_ASSIGNMENT.findall(read_fixture(path))
     )
-
 
 def main() -> int:
     try:
@@ -55,7 +65,7 @@ def main() -> int:
                 file=sys.stderr,
             )
             return 1
-    except (OSError, UnicodeError, ElementTree.ParseError):
+    except (OSError, UnicodeError, subprocess.CalledProcessError, ElementTree.ParseError):
         print("::error::Could not inspect the CI or test configuration.", file=sys.stderr)
         return 1
 

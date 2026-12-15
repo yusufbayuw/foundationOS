@@ -4,7 +4,7 @@
 **Status:** Key exposure in public Git history confirmed; **production/staging equivalence NOT VERIFIED**. Do not close #122 on Git-only evidence.
 
 
-Database CI jobs call the shared key generator. The CI guard keeps direct application key handling out of workflow YAML and literal values out of PHPUnit and dotenv configuration.
+Database CI jobs call the shared key generator for application setup. PHPUnit and coverage each start with an ephemeral test-process key, independent of the checkout environment and cached application configuration. The CI guard checks tracked workflow, PHPUnit, and dotenv files.
 
 ## Verified evidence (without disclosing any secret)
 
