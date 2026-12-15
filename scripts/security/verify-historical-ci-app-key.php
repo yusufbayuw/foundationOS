@@ -1,66 +1,85 @@
 <?php
 
-/**
- * Operator-only, read-only comparison for FoundationOS issue #122.
- *
- * Run on each authorized deployed environment, as the application runtime
- * user, from the active release checkout with full pre-PR-120 Git history.
- * Prints ONLY MATCH / NO MATCH / NOT VERIFIED; never displays a key, a
- * fingerprint, a source-file excerpt or Laravel config values.
- *
- * IMPORTANT: CLI bootstrap may not reflect stale long-lived PHP-FPM/queue
- * workers or a different deployment. The operator must also establish that
- * the active release, cached config and running workers use this same key.
- */
-
+/** Compare the historical CI key with the active release configuration. */
 declare(strict_types=1);
 
-use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Foundation\Bootstrap\LoadEnvironmentVariables;
 
+if (PHP_SAPI !== 'cli') {
+    exit(3);
+}
+
+if (($argv[1] ?? null) !== '--compare-in-child') {
+    $status = 3;
+
+    if (function_exists('proc_open')) {
+        try {
+            $process = @proc_open(
+                [PHP_BINARY, '-d', 'display_errors=0', '-d', 'log_errors=0', __FILE__, '--compare-in-child'],
+                [
+                    0 => ['file', '/dev/null', 'r'],
+                    1 => ['file', '/dev/null', 'w'],
+                    2 => ['file', '/dev/null', 'w'],
+                ],
+                $pipes,
+            );
+
+            if (is_resource($process)) {
+                $status = proc_close($process);
+            }
+        } catch (Throwable) {
+            $status = 3;
+        }
+    }
+
+    $status = in_array($status, [0, 2], true) ? $status : 3;
+    fwrite(STDOUT, match ($status) {
+        0 => "NO MATCH\n",
+        2 => "MATCH\n",
+        default => "NOT VERIFIED\n",
+    });
+
+    exit($status);
+}
+
+// Only the child handles key material. Its diagnostic streams are discarded.
 $root = dirname(__DIR__, 2);
-
-// This is a pre-remediation Git commit ID, not a credential.
 $revision = 'c86503e705fab8872b26033b61dc1235deb854e0';
 $source = $revision.':.github/workflows/tests.yml';
 
-$unverified = static function (): never {
-    fwrite(STDOUT, "NOT VERIFIED\n");
-    exit(3);
+$keyBytes = static function (mixed $key): ?string {
+    if (! is_string($key) || $key === '') {
+        return null;
+    }
+
+    $bytes = str_starts_with($key, 'base64:') ? base64_decode(substr($key, 7), true) : $key;
+
+    return is_string($bytes) && $bytes !== '' ? $bytes : null;
 };
 
-if (PHP_SAPI !== 'cli' || ! is_file($root.'/bootstrap/app.php')) {
-    $unverified();
-}
-
-// git output is collected privately in memory and is never echoed or logged.
-$lines = [];
-$status = 1;
-$command = 'git -C '.escapeshellarg($root).' show '.escapeshellarg($source).' 2>/dev/null';
-exec($command, $lines, $status);
-
-if ($status !== 0) {
-    $unverified();
-}
-
-$historicalWorkflow = implode("\n", $lines);
-if (! preg_match('/^\h*APP_KEY\h*:\h*["\x27]?(base64:[A-Za-z0-9+\/=]{40,})["\x27]?\h*$/m', $historicalWorkflow, $matches)) {
-    $unverified();
-}
-
 try {
+    $lines = [];
+    $gitStatus = 1;
+    exec('git -C '.escapeshellarg($root).' show '.escapeshellarg($source), $lines, $gitStatus);
+
+    if ($gitStatus !== 0 || ! preg_match('/^\h*APP_KEY\h*:\h*["\x27]?(base64:[A-Za-z0-9+\/=]+)["\x27]?\h*$/m', implode("\n", $lines), $matches)) {
+        exit(3);
+    }
+
+    require $root.'/vendor/autoload.php';
     $app = require $root.'/bootstrap/app.php';
-    $app->make(Kernel::class)->bootstrap();
-    $activeKey = config('app.key');
+    $historical = $keyBytes($matches[1]);
+
+    if ($app->configurationIsCached()) {
+        $cached = require $app->getCachedConfigPath();
+        $current = $keyBytes($cached['app']['key'] ?? null);
+    } else {
+        (new LoadEnvironmentVariables)->bootstrap($app);
+        $config = require $root.'/config/app.php';
+        $current = $keyBytes($config['key'] ?? null);
+    }
+
+    exit($current === null || $historical === null ? 3 : (hash_equals($historical, $current) ? 2 : 0));
 } catch (Throwable) {
-    $unverified();
+    exit(3);
 }
-
-if (! is_string($activeKey) || $activeKey === '') {
-    $unverified();
-}
-
-$isMatch = hash_equals($matches[1], $activeKey);
-
-// Do not print keys, partial keys, hashes, input lengths or exception traces.
-fwrite(STDOUT, $isMatch ? "MATCH\n" : "NO MATCH\n");
-exit($isMatch ? 2 : 0);
