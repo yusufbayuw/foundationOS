@@ -140,11 +140,14 @@ jobs:
               return value.strip().strip("'\"").strip() not in ('', 'null', '~') and not value.lstrip().startswith('#')
 
           workflow_assignment = re.compile(
-              r'(?m)^[ \t]*(?:-[ \t]+)?(?:run:[ \t]*)?(?:(?:export|env)[ \t]+)?["\x27]?APP_KEY["\x27]?[ \t]*([:=])[ \t]*([^\r\n]*)'
+              r'(?m)(?:^[ \t]*(?:-[ \t]+)?(?:run:[ \t]*)?|[;&|][ \t]*)'
+              r'(?:(?:export|env)[ \t]+)?["\x27]?APP_KEY["\x27]?[ \t]*([:=])[ \t]*([^\r\n;&|]*)'
           )
+          inline_mapping = re.compile(r'[{,][ \t]*["\x27]?APP_KEY["\x27]?[ \t]*(:)[ \t]*([^\r\n,}]+)')
 
           def static_workflow_key(path):
-              for separator, value in workflow_assignment.findall(path.read_text(encoding='utf-8')):
+              content = path.read_text(encoding='utf-8')
+              for separator, value in workflow_assignment.findall(content) + inline_mapping.findall(content):
                   if not nonempty(value):
                       continue
                   value = value.strip()

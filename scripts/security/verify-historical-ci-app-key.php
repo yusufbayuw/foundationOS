@@ -9,13 +9,15 @@ if (PHP_SAPI !== 'cli') {
     exit(3);
 }
 
-if (($argv[1] ?? null) !== '--compare-in-child') {
+if (! defined('FOUNDATIONOS_ISOLATED_KEY_COMPARE')) {
     $status = 3;
 
     if (function_exists('proc_open')) {
         try {
             $process = @proc_open(
-                [PHP_BINARY, '-d', 'display_errors=0', '-d', 'log_errors=0', __FILE__, '--compare-in-child'],
+                [PHP_BINARY, '-d', 'display_errors=0', '-d', 'log_errors=0', '-r',
+                    'define("FOUNDATIONOS_ISOLATED_KEY_COMPARE", true); require $argv[1];',
+                    __FILE__],
                 [
                     0 => ['file', '/dev/null', 'r'],
                     1 => ['file', '/dev/null', 'w'],
