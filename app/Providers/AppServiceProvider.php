@@ -2,8 +2,6 @@
 
 namespace App\Providers;
 
-use App\Events\TenantSwitched;
-use App\Listeners\LogTenantSwitchAudit;
 use App\Models\Permission;
 use App\Models\PersonalAccessToken;
 use App\Models\Role;
@@ -203,7 +201,6 @@ class AppServiceProvider extends ServiceProvider
 
         Relation::enforceMorphMap($morphMap);
 
-        Event::listen(TenantSwitched::class, LogTenantSwitchAudit::class);
         Event::listen(Failed::class, [LogSecurityAuthEvents::class, 'handleFailed']);
         Event::listen(Lockout::class, [LogSecurityAuthEvents::class, 'handleLockout']);
         Event::listen(Login::class, [LogSecurityAuthEvents::class, 'handleLogin']);
