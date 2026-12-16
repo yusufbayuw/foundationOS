@@ -3,9 +3,13 @@
 namespace Tests\Feature;
 
 use App\Integrations\Moodle\MoodleCampusCatalogSyncService;
+use App\Integrations\Moodle\MoodleClient;
+use App\Integrations\Moodle\MoodleOutboxService;
+use App\Jobs\ProcessMoodleSyncOutboxJob;
 use App\Models\MoodleOfferingMapping;
 use App\Models\MoodleSyncOutbox;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Str;
 use Modules\Campus\Models\Course;
 use Modules\Campus\Models\CourseOffering;
@@ -122,6 +126,60 @@ class MoodleCampusCatalogSyncServiceTest extends TestCase
         $this->assertSame(1, MoodleOfferingMapping::query()
             ->where('idnumber', "fos_offering_{$ctx['offering']->id}")
             ->count());
+    }
+
+    public function test_offering_worker_rejects_foreign_period_before_sync_and_preserves_no_period_fallback(): void
+    {
+        config()->set('moodle.enabled', false);
+        $active = $this->seedCatalogue();
+        $other = $this->seedCatalogue();
+        $offering = $active['offering'];
+        $offering->forceFill(['academic_period_id' => $other['offering']->academic_period_id])->saveQuietly();
+
+        $client = $this->createMock(MoodleClient::class);
+        $calls = [];
+        $client->expects($this->exactly(4))->method('call')->willReturnCallback(function (string $function, array $parameters) use (&$calls): array {
+            $calls[] = [$function, $parameters];
+
+            return match ($function) {
+                'core_course_get_categories' => [['id' => 101]],
+                'core_course_get_courses_by_field' => ['courses' => []],
+                'core_course_create_courses' => [['id' => 201]],
+                default => [],
+            };
+        });
+        $this->instance(MoodleClient::class, $client);
+        config(['moodle.enabled' => true, 'moodle.readonly' => false]);
+
+        $queueOffering = fn (string $key): MoodleSyncOutbox => MoodleSyncOutbox::query()->create([
+            'entity_type' => MoodleOutboxService::ENTITY_COURSE_OFFERING,
+            'entity_id' => $offering->id,
+            'tenant_id' => $active['tenant']->id,
+            'action' => MoodleOutboxService::ACTION_UPSERT,
+            'payload' => [],
+            'dedupe_key' => $key,
+            'status' => MoodleSyncOutbox::STATUS_PENDING,
+        ]);
+
+        $invalid = $queueOffering('offering-foreign-period');
+        Bus::dispatchSync(new ProcessMoodleSyncOutboxJob($invalid->id));
+
+        $this->assertSame([], $calls);
+        $this->assertSame(1, $invalid->fresh()->attempts);
+        $this->assertStringContainsString('academic period outside its tenant', (string) $invalid->fresh()->last_error);
+
+        $offering->forceFill(['academic_period_id' => null])->saveQuietly();
+        $withoutPeriod = $queueOffering('offering-no-period');
+        Bus::dispatchSync(new ProcessMoodleSyncOutboxJob($withoutPeriod->id));
+
+        $this->assertSame(MoodleSyncOutbox::STATUS_SYNCED, $withoutPeriod->fresh()->status);
+        $this->assertSame([
+            'core_course_get_categories',
+            'core_course_update_categories',
+            'core_course_get_courses_by_field',
+            'core_course_create_courses',
+        ], array_column($calls, 0));
+        $this->assertSame(101, $calls[3][1]['courses'][0]['categoryid']);
     }
 
     protected function seedCatalogue(): array

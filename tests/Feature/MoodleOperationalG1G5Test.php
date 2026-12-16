@@ -53,12 +53,10 @@ class MoodleOperationalG1G5Test extends TestCase
             'moodle.readonly' => true,
         ]);
 
-        ['tenant' => $tenant] = $this->makeTenantContext();
-
         $outbox = MoodleSyncOutbox::query()->create([
             'entity_type' => 'user',
             'entity_id' => 1,
-            'tenant_id' => $tenant->id,
+            'tenant_id' => null,
             'action' => 'upsert',
             'payload' => ['email' => 'student@example.test'],
             'dedupe_key' => 'user:1:upsert:readonly-test',

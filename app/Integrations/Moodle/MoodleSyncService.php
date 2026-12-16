@@ -7,6 +7,7 @@ use App\Integrations\Moodle\Exceptions\MoodleReadonlySkipException;
 use App\Models\MoodleClassCourseMapping;
 use App\Models\MoodleEntityMapping;
 use App\Models\MoodleSyncOutbox;
+use App\Scopes\TenantScope;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Modules\Campus\Models\Course;
@@ -371,7 +372,7 @@ class MoodleSyncService
     {
         $offering = CourseOffering::withoutTenantScope()
             ->withTrashed()
-            ->with(['course' => fn ($q) => $q->withTrashed()->with('tenant'), 'academicPeriod' => fn ($q) => $q->withTrashed()])
+            ->with(['course' => fn ($q) => $q->withTrashed()->with('tenant'), 'academicPeriod' => fn ($q) => $q->withoutGlobalScope(TenantScope::class)->withTrashed()])
             ->find($outbox->entity_id);
 
         if (! $offering) {
@@ -386,6 +387,16 @@ class MoodleSyncService
 
         if (! $offering->course || ! $offering->course->tenant) {
             throw new MoodleIntegrationException("CourseOffering {$offering->id} has no resolvable course/tenant.");
+        }
+
+        $tenantId = (int) $outbox->tenant_id;
+
+        if ((int) $offering->tenant_id !== $tenantId || (int) $offering->course->tenant_id !== $tenantId) {
+            throw new MoodleIntegrationException("CourseOffering {$offering->id} references a course or offering outside its tenant.");
+        }
+
+        if ($offering->academicPeriod && (int) $offering->academicPeriod->tenant_id !== $tenantId) {
+            throw new MoodleIntegrationException("CourseOffering {$offering->id} references an academic period outside its tenant.");
         }
 
         if ($outbox->action === MoodleOutboxService::ACTION_DEACTIVATE) {
