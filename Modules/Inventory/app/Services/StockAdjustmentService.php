@@ -12,14 +12,32 @@ class StockAdjustmentService
         private readonly StockMoveService $stockMoveService,
     ) {}
 
+    public function approveAndCommit(StockAdjustment $adjustment): StockAdjustment
+    {
+        // Keep completed workflow approval durable if stock posting needs a later retry.
+        $adjustment = DB::transaction(function () use ($adjustment): StockAdjustment {
+            $adjustment = $this->lockAdjustment($adjustment);
+
+            if (! in_array($adjustment->status, ['approved', 'committed'], true)) {
+                $adjustment->forceFill(['status' => 'approved'])->save();
+            }
+
+            return $adjustment;
+        });
+
+        return $adjustment->status === 'committed' ? $adjustment : $this->commit($adjustment);
+    }
+
     public function commit(StockAdjustment $adjustment): StockAdjustment
     {
-        if ($adjustment->status === 'committed') {
-            return $adjustment;
-        }
-
         return DB::transaction(function () use ($adjustment): StockAdjustment {
-            $adjustment = $adjustment->fresh(['lines.stockItem', 'warehouse']);
+            $adjustment = $this->lockAdjustment($adjustment);
+
+            if ($adjustment->status === 'committed') {
+                return $adjustment;
+            }
+
+            $adjustment->load(['lines.stockItem', 'warehouse']);
 
             if ($adjustment->lines->isEmpty()) {
                 throw new RuntimeException('Stock adjustment has no lines.');
@@ -66,6 +84,15 @@ class StockAdjustmentService
 
             return $adjustment->fresh(['lines']);
         });
+    }
+
+    private function lockAdjustment(StockAdjustment $adjustment): StockAdjustment
+    {
+        return StockAdjustment::query()
+            ->whereKey($adjustment->getKey())
+            ->where('tenant_id', $adjustment->tenant_id)
+            ->lockForUpdate()
+            ->firstOrFail();
     }
 
     public function recalculateTotals(StockAdjustment $adjustment): void
