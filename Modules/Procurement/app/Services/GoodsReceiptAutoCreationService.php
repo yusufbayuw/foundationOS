@@ -30,12 +30,32 @@ class GoodsReceiptAutoCreationService
         return DB::transaction(function () use ($purchaseOrder, $quantities, $receivedBy, $notes): GoodsReceipt {
             $purchaseOrder = PurchaseOrder::query()
                 ->whereKey($purchaseOrder->getKey())
+                ->where('tenant_id', $purchaseOrder->tenant_id)
                 ->lockForUpdate()
                 ->firstOrFail();
-            $purchaseOrder->load('items');
 
             if ($purchaseOrder->status === 'closed') {
                 throw new DomainException('Closed purchase orders cannot receive goods.');
+            }
+
+            $purchaseOrder->setRelation('items', $purchaseOrder->items()
+                ->where('tenant_id', $purchaseOrder->tenant_id)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get());
+
+            $receivable = [];
+            foreach ($purchaseOrder->items as $poItem) {
+                $remaining = max(0, (int) $poItem->quantity - (int) $poItem->quantity_received);
+                $qty = max(0, min((int) ($quantities[$poItem->id] ?? $remaining), $remaining));
+
+                if ($qty > 0) {
+                    $receivable[] = [$poItem, $qty];
+                }
+            }
+
+            if ($receivable === []) {
+                throw new DomainException('Goods receipt must contain at least one item with remaining quantity.');
             }
 
             $receipt = GoodsReceipt::query()->create([
@@ -49,15 +69,7 @@ class GoodsReceiptAutoCreationService
                 'notes' => $notes,
             ]);
 
-            foreach ($purchaseOrder->items as $poItem) {
-                $remaining = max(0, (int) $poItem->quantity - (int) $poItem->quantity_received);
-                $qty = $quantities[$poItem->id] ?? $remaining;
-                $qty = max(0, min((int) $qty, $remaining));
-
-                if ($qty <= 0) {
-                    continue;
-                }
-
+            foreach ($receivable as [$poItem, $qty]) {
                 GoodsReceiptItem::query()->create([
                     'tenant_id' => $receipt->tenant_id,
                     'goods_receipt_id' => $receipt->getKey(),
@@ -72,10 +84,6 @@ class GoodsReceiptAutoCreationService
                 $poItem->forceFill([
                     'quantity_received' => (int) $poItem->quantity_received + $qty,
                 ])->save();
-            }
-
-            if (! $receipt->items()->exists()) {
-                throw new DomainException('Goods receipt must contain at least one item with remaining quantity.');
             }
 
             $this->recomputePoStatus($purchaseOrder);
@@ -95,8 +103,6 @@ class GoodsReceiptAutoCreationService
 
     protected function recomputePoStatus(PurchaseOrder $purchaseOrder): void
     {
-        $purchaseOrder = $purchaseOrder->fresh(['items']);
-
         $totalOrdered = (int) $purchaseOrder->items->sum('quantity');
         $totalReceived = (int) $purchaseOrder->items->sum('quantity_received');
 
