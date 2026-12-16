@@ -56,7 +56,10 @@ class GoodsReceiptStockConcurrencyTest extends TestCase
                 $receipt = $this->createConfirmedReceipt((int) $tenant->getKey());
                 $receiptLine = $receipt->items()->sole();
 
-                $competitor = DB::connectUsing($competitorName, $primary->getConfig());
+                $config = $primary->getConfig();
+                $config['name'] = $competitorName;
+                $competitor = DB::connectUsing($competitorName, $config);
+                $this->assertSame($competitorName, $competitor->getName());
                 $this->assertNotSame($primary->getPdo(), $competitor->getPdo());
                 if ($postgres) {
                     $competitor->statement("SET lock_timeout = '750ms'");
@@ -93,7 +96,19 @@ class GoodsReceiptStockConcurrencyTest extends TestCase
                 });
 
                 DB::usingConnection($competitorName, function () use ($receipt, $receiptLine, $moveId, $competitor, $postgres): void {
-                    GoodsReceiptConfirmed::dispatch($receipt);
+                    $competitor->enableQueryLog();
+                    try {
+                        GoodsReceiptConfirmed::dispatch($receipt);
+                    } finally {
+                        $competitor->disableQueryLog();
+                    }
+
+                    $this->assertTrue(collect($competitor->getQueryLog())->contains(
+                        fn (array $entry): bool => str_contains($entry['query'], 'goods_receipt_items')
+                            && str_contains(strtolower($entry['query']), 'for update'),
+                    ), 'The competing connection must acquire the receipt-line lock itself.');
+                    $competitor->flushQueryLog();
+
                     if (! $postgres) {
                         // The replay must use the current marker even while the prior movement is invisible.
                         $this->assertSame(0, $competitor->table('stock_moves')->where('tenant_id', $receipt->tenant_id)->count());
