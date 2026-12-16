@@ -23,14 +23,20 @@ class GoodsReceiptStockConcurrencyTest extends TestCase
 {
     public function test_concurrent_confirmation_replay_increases_stock_once(): void
     {
-        if (! $this->app->environment('testing')
-            || DB::getDriverName() !== 'pgsql'
-            || DB::getDatabaseName() !== 'foundationos_testing') {
-            $this->markTestSkipped('Requires the migrated foundationos_testing PostgreSQL database.');
+        $driver = DB::getDriverName();
+        $database = match ($driver) {
+            'pgsql' => 'foundationos_testing',
+            'mysql' => 'foundationos_migration_ci',
+            default => null,
+        };
+
+        if (! $this->app->environment('testing') || $database === null || DB::getDatabaseName() !== $database) {
+            $this->markTestSkipped('Requires the migrated PostgreSQL or MariaDB CI database.');
         }
 
+        $postgres = $driver === 'pgsql';
         $primary = DB::connection();
-        $this->assertSame('foundationos_testing', $primary->scalar('select current_database()'));
+        $this->assertSame($database, $primary->scalar($postgres ? 'select current_database()' : 'select database()'));
         $this->assertTrue(Schema::hasTable('goods_receipt_items') && Schema::hasTable('stock_levels'));
         $this->assertSame(0, $primary->transactionLevel());
 
@@ -38,7 +44,9 @@ class GoodsReceiptStockConcurrencyTest extends TestCase
         $competitorName = 'goods_receipt_stock_competitor';
 
         // Commit fixtures before processing and omit synthetic model audit records.
-        Model::withoutEvents(function () use ($primary, $tenantUuid, $competitorName): void {
+        Model::withoutEvents(function () use ($primary, $tenantUuid, $competitorName, $postgres): void {
+            $competitor = null;
+
             try {
                 $tenant = Tenant::query()->create([
                     'uuid' => $tenantUuid,
@@ -50,29 +58,48 @@ class GoodsReceiptStockConcurrencyTest extends TestCase
 
                 $competitor = DB::connectUsing($competitorName, $primary->getConfig());
                 $this->assertNotSame($primary->getPdo(), $competitor->getPdo());
-                $competitor->statement("SET lock_timeout = '750ms'");
+                if ($postgres) {
+                    $competitor->statement("SET lock_timeout = '750ms'");
+                } else {
+                    $competitor->statement('SET SESSION innodb_lock_wait_timeout = 1');
+                    $competitor->statement('SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+                }
 
-                $moveId = $primary->transaction(function () use ($receipt, $competitorName): int {
+                $moveId = $primary->transaction(function () use ($receipt, $competitor, $competitorName, $postgres): int {
                     GoodsReceiptConfirmed::dispatch($receipt);
                     $move = StockMove::query()->where('tenant_id', $receipt->tenant_id)->sole();
 
                     // Keep the first posting open until the second session reaches the receipt lock.
-                    DB::usingConnection($competitorName, function () use ($receipt): void {
+                    DB::usingConnection($competitorName, function () use ($receipt, $postgres): void {
                         try {
                             GoodsReceiptConfirmed::dispatch($receipt);
                             $this->fail('The competing confirmation should wait at the receipt lock.');
                         } catch (QueryException $exception) {
-                            $this->assertSame('55P03', $exception->errorInfo[0]);
+                            $this->assertSame($postgres ? '55P03' : 'HY000', $exception->errorInfo[0]);
+                            if (! $postgres) {
+                                $this->assertSame(1205, (int) $exception->errorInfo[1]);
+                            }
                             $this->assertStringContainsString('goods_receipts', $exception->getSql());
                             $this->assertStringContainsString('for update', strtolower($exception->getSql()));
                         }
                     });
 
+                    if (! $postgres) {
+                        $competitor->beginTransaction();
+                        $this->assertSame(0, $competitor->table('stock_moves')->where('tenant_id', $receipt->tenant_id)->count());
+                    }
+
                     return (int) $move->getKey();
                 });
 
-                DB::usingConnection($competitorName, function () use ($receipt, $receiptLine, $moveId): void {
+                DB::usingConnection($competitorName, function () use ($receipt, $receiptLine, $moveId, $competitor, $postgres): void {
                     GoodsReceiptConfirmed::dispatch($receipt);
+                    if (! $postgres) {
+                        // The replay must use the current marker even while the prior movement is invisible.
+                        $this->assertSame(0, $competitor->table('stock_moves')->where('tenant_id', $receipt->tenant_id)->count());
+                        $competitor->commit();
+                    }
+
                     $move = StockMove::query()->where('tenant_id', $receipt->tenant_id)->sole();
 
                     $this->assertSame($moveId, (int) $move->getKey());
@@ -81,12 +108,16 @@ class GoodsReceiptStockConcurrencyTest extends TestCase
                     $this->assertSame($receiptLine->getMorphClass(), $move->reference_type);
                     $this->assertSame((int) $receiptLine->getKey(), (int) $move->reference_id);
                     $this->assertSame(4.0, (float) $move->quantity);
+                    $this->assertTrue($receiptLine->refresh()->stock_posted);
                     $this->assertSame(4.0, (float) StockLevel::query()
                         ->where('warehouse_id', $move->warehouse_id)
                         ->where('stock_item_id', $move->stock_item_id)
                         ->sole()->quantity_on_hand);
                 });
             } finally {
+                if ($competitor && $competitor->transactionLevel() > 0) {
+                    $competitor->rollBack(0);
+                }
                 DB::purge($competitorName);
                 $primary->table('tenants')->where('uuid', $tenantUuid)->delete();
             }

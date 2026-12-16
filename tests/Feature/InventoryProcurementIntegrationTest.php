@@ -83,8 +83,10 @@ class InventoryProcurementIntegrationTest extends TestCase
         $this->assertSame(1, (clone $moves)->count());
         $this->assertSame(2.0, (float) $level->refresh()->quantity_on_hand);
 
+        $firstLine->forceFill(['stock_posted' => false])->save();
         $firstMove->delete();
         GoodsReceiptConfirmed::dispatch($firstReceipt);
+        $this->assertTrue($firstLine->refresh()->stock_posted);
         $this->assertSame(1, (clone $moves)->count());
         $this->assertSame(2.0, (float) $level->refresh()->quantity_on_hand);
 
