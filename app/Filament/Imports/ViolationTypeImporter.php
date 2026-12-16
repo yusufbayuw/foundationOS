@@ -15,13 +15,14 @@ class ViolationTypeImporter extends BaseModelImporter
         parent::beforeSave();
 
         $record = $this->getRecord();
+        $organizationId = $record?->getAttribute('organization_id');
 
-        if ($record === null || $record->getAttribute('organization_id') === null) {
+        if ($record === null || $organizationId === null) {
             return;
         }
 
         $organizationId = filter_var(
-            $record->getAttribute('organization_id'),
+            preg_replace('/^0+(?=[0-9])/', '', (string) $organizationId),
             FILTER_VALIDATE_INT,
             ['options' => ['min_range' => 1]],
         );
@@ -32,5 +33,7 @@ class ViolationTypeImporter extends BaseModelImporter
             ->exists()) {
             throw new RowImportFailedException('The organization must belong to the import tenant.');
         }
+
+        $record->setAttribute('organization_id', $organizationId);
     }
 }

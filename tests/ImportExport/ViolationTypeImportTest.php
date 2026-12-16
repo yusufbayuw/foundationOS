@@ -46,7 +46,7 @@ class ViolationTypeImportTest extends TestCase
         $deleted->delete();
 
         $rows = [
-            ['code' => 'local', 'name' => 'Organization type', 'organization_id' => (string) $local->id],
+            ['code' => 'local', 'name' => 'Organization type', 'organization_id' => '00'.$local->id],
             ['code' => 'tenant', 'name' => 'Tenant-wide type', 'organization_id' => ''],
             ['code' => 'foreign', 'name' => 'Other tenant type', 'organization_id' => (string) $foreign->id],
             ['code' => 'deleted', 'name' => 'Archived organization type', 'organization_id' => (string) $deleted->id],
