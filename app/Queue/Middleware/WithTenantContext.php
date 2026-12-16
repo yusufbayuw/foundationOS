@@ -11,11 +11,11 @@ use Closure;
  */
 class WithTenantContext
 {
-    public function __construct(public int|string|null $tenantId) {}
+    public function __construct(public int|string|null $tenantId, private bool $bindNullTenant = false) {}
 
     public function handle(object $job, Closure $next): mixed
     {
-        if ($this->tenantId === null) {
+        if ($this->tenantId === null && ! $this->bindNullTenant) {
             return $next($job);
         }
 

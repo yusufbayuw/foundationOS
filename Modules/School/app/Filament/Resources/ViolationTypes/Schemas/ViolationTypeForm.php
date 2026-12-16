@@ -2,14 +2,20 @@
 
 namespace Modules\School\Filament\Resources\ViolationTypes\Schemas;
 
+use App\Scopes\TenantScope;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Validation\Rule;
 use Modules\Core\Filament\Support\TenantField;
+use Modules\Core\Models\Organization;
 use Modules\Core\Support\FilamentUi;
+use Modules\School\Models\ViolationType;
 
 class ViolationTypeForm
 {
@@ -20,10 +26,23 @@ class ViolationTypeForm
                 Section::make(FilamentUi::text('General Information'))
                     ->columns(2)
                     ->schema([
-                        TenantField::make(),
+                        TenantField::make()
+                            ->dehydrateStateUsing(fn (?ViolationType $record): int|string|null => self::tenantId($record)),
                         Select::make('organization_id')
                             ->label(FilamentUi::field('organization_id'))
-                            ->relationship('organization', 'name'),
+                            ->relationship(
+                                'organization',
+                                'name',
+                                fn (Builder $query, ?ViolationType $record): Builder => $query
+                                    ->withoutGlobalScope(TenantScope::class)
+                                    ->where($query->qualifyColumn('tenant_id'), self::tenantId($record)),
+                            )
+                            ->rules(fn (?ViolationType $record): array => [
+                                'integer',
+                                Rule::exists(Organization::class, 'id')
+                                    ->where('tenant_id', self::tenantId($record))
+                                    ->withoutTrashed(),
+                            ]),
                         TextInput::make('code')
                             ->label(FilamentUi::field('code'))
                             ->required(),
@@ -63,5 +82,10 @@ class ViolationTypeForm
                             ->columnSpanFull(),
                     ]),
             ]);
+    }
+
+    private static function tenantId(?ViolationType $record): int|string|null
+    {
+        return $record?->tenant_id ?? Filament::getTenant()?->getKey();
     }
 }
