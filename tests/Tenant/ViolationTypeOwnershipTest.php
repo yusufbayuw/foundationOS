@@ -10,6 +10,7 @@ use Modules\Core\Filament\Resources\Organizations\Pages\EditOrganization;
 use Modules\Core\Filament\Resources\Organizations\RelationManagers\ViolationTypesRelationManager as OrganizationViolationTypesRelationManager;
 use Modules\Core\Filament\Resources\Tenants\Pages\EditTenant;
 use Modules\Core\Filament\Resources\Tenants\RelationManagers\ViolationTypesRelationManager as TenantViolationTypesRelationManager;
+use Modules\Core\Models\Organization;
 use Modules\Core\Models\User;
 use Modules\School\Filament\Resources\ViolationTypes\Pages\CreateViolationType;
 use Modules\School\Filament\Resources\ViolationTypes\Pages\EditViolationType;
@@ -93,6 +94,66 @@ class ViolationTypeOwnershipTest extends TestCase
         $this->assertSame($active['tenant']->id, $record->tenant_id);
         $this->assertNull($record->organization_id);
         $this->assertSame('Updated Violation Type', $record->name);
+    }
+
+    public function test_edit_can_keep_only_its_already_linked_archived_organization(): void
+    {
+        $active = $this->bootstrapFilamentAdmin(['core', 'school']);
+        $linked = $active['organization'];
+        $linked->update(['name' => 'Linked archived school']);
+
+        $replacement = Organization::query()->create([
+            'tenant_id' => $active['tenant']->id,
+            'code' => 'active-replacement',
+            'name' => 'Active replacement school',
+        ]);
+        $unlinked = Organization::query()->create([
+            'tenant_id' => $active['tenant']->id,
+            'code' => 'unlinked-archived',
+            'name' => 'Unlinked archived school',
+        ]);
+        $record = ViolationType::query()->create([
+            'tenant_id' => $active['tenant']->id,
+            'organization_id' => $linked->id,
+            'code' => 'HISTORICAL-TYPE',
+            'name' => 'Historical violation type',
+        ]);
+
+        $linked->delete();
+        $unlinked->delete();
+
+        $edit = Livewire::test(EditViolationType::class, ['record' => $record->getRouteKey()])
+            ->assertSee('Linked archived school')
+            ->assertDontSee('Unlinked archived school')
+            ->fillForm(['name' => 'Updated historical type'])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('violation_types', [
+            'id' => $record->id,
+            'name' => 'Updated historical type',
+            'organization_id' => $linked->id,
+        ]);
+
+        $edit->set('data.organization_id', $unlinked->id)
+            ->call('save')
+            ->assertHasFormErrors(['organization_id']);
+        $edit->set('data.organization_id', $replacement->id)
+            ->call('save')
+            ->assertHasNoFormErrors();
+        $this->assertEquals($replacement->id, $record->refresh()->organization_id);
+
+        Livewire::test(CreateViolationType::class)
+            ->assertDontSee('Linked archived school')
+            ->fillForm([
+                'organization_id' => $linked->id,
+                'code' => 'NEW-HISTORICAL-TYPE',
+                'name' => 'New historical violation type',
+                'is_active' => true,
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['organization_id']);
+        $this->assertDatabaseMissing('violation_types', ['code' => 'NEW-HISTORICAL-TYPE']);
     }
 
     public function test_authorized_tenant_user_can_create_and_edit_only_owned_violation_types(): void
