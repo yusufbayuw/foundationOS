@@ -327,15 +327,19 @@ class MoodleSyncService
 
         $assignment = CourseOfferingLecturer::withoutTenantScope()
             ->with([
-                'courseOffering' => fn ($q) => $q->withoutTenantScope()->withTrashed(),
-                'lecturer' => fn ($q) => $q->withoutTenantScope()->withTrashed()->with('user'),
+                'courseOffering' => fn ($q) => $q->withoutGlobalScope(TenantScope::class)->withTrashed(),
+                'lecturer' => fn ($q) => $q->withoutGlobalScope(TenantScope::class)->withTrashed()->with('user'),
             ])
             ->find($assignmentId);
 
         $courseOfferingId = (int) ($payload['course_offering_id'] ?? $assignment?->course_offering_id ?? 0);
         $lecturerId = (int) ($payload['lecturer_id'] ?? $assignment?->lecturer_id ?? 0);
-        $tenantId = (int) ($payload['tenant_id'] ?? $assignment?->tenant_id ?? 0);
+        $tenantId = (int) $outbox->tenant_id;
         $role = (string) ($payload['role'] ?? $assignment?->role?->value ?? 'primary');
+
+        if ($assignment && (int) $assignment->tenant_id !== $tenantId) {
+            throw new MoodleIntegrationException("Moodle outbox {$outbox->id} references an assignment outside its tenant.");
+        }
 
         if ($courseOfferingId <= 0 || $lecturerId <= 0 || $tenantId <= 0) {
             throw new MoodleIntegrationException("Lecturer assignment payload is incomplete for outbox {$outbox->id}.");
@@ -351,6 +355,18 @@ class MoodleSyncService
         $offering = $assignment?->courseOffering ?: CourseOffering::withoutTenantScope()->withTrashed()->find($courseOfferingId);
         if (! $offering) {
             throw new MoodleIntegrationException("CourseOffering {$courseOfferingId} not found.");
+        }
+
+        if ((int) $lecturer->tenant_id !== $tenantId) {
+            throw new MoodleIntegrationException("Moodle outbox {$outbox->id} references a lecturer outside its tenant.");
+        }
+
+        if ((int) $offering->tenant_id !== $tenantId) {
+            throw new MoodleIntegrationException("Moodle outbox {$outbox->id} references an offering outside its tenant.");
+        }
+
+        if (! Course::withoutTenantScope()->withTrashed()->whereKey($offering->course_id)->where('tenant_id', $tenantId)->exists()) {
+            throw new MoodleIntegrationException("Moodle outbox {$outbox->id} references an offering course outside its tenant.");
         }
 
         $moodleUserId = $this->upsertUser($lecturer->user);
