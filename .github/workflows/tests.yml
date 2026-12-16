@@ -218,12 +218,8 @@ jobs:
           coverage: none
           ini-values: memory_limit=1G
 
-      - name: Generate ephemeral Laravel APP_KEY for this CI job
-        shell: bash
-        run: |
-          key="$(php -r 'echo "base64:".base64_encode(random_bytes(32));')"
-          echo "::add-mask::$key"
-          printf 'APP_KEY=%s\n' "$key" >> "$GITHUB_ENV"
+      - name: Generate ephemeral Laravel application key
+        run: php scripts/security/generate-ci-app-key.php
 
       - name: Get Composer cache directory
         id: composer-cache-postgresql
@@ -309,12 +305,8 @@ jobs:
           tools: composer:v2
           coverage: none
 
-      - name: Generate ephemeral Laravel APP_KEY for this CI job
-        shell: bash
-        run: |
-          key="$(php -r 'echo "base64:".base64_encode(random_bytes(32));')"
-          echo "::add-mask::$key"
-          printf 'APP_KEY=%s\n' "$key" >> "$GITHUB_ENV"
+      - name: Generate ephemeral Laravel application key
+        run: php scripts/security/generate-ci-app-key.php
 
       - name: Install dependencies
         run: composer install --no-interaction --no-progress --prefer-dist
