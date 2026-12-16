@@ -13,14 +13,18 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Str;
 use Modules\Campus\Models\Course;
 use Modules\Campus\Models\CourseOffering;
+use Modules\Campus\Models\CourseOfferingLecturer;
 use Modules\Campus\Models\CoursePrerequisite;
 use Modules\Campus\Models\Faculty;
+use Modules\Campus\Models\Lecturer;
 use Modules\Campus\Models\StudyProgram;
 use Modules\Core\Models\AcademicPeriod;
 use Modules\Core\Models\AcademicYear;
 use Modules\Core\Models\Organization;
 use Modules\Core\Models\SubscriptionPlan;
 use Modules\Core\Models\Tenant;
+use Modules\Core\Models\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class MoodleCampusCatalogSyncServiceTest extends TestCase
@@ -180,6 +184,130 @@ class MoodleCampusCatalogSyncServiceTest extends TestCase
             'core_course_create_courses',
         ], array_column($calls, 0));
         $this->assertSame(101, $calls[3][1]['courses'][0]['categoryid']);
+    }
+
+    public function test_lecturer_assignment_worker_rejects_foreign_records_before_moodle_calls(): void
+    {
+        config()->set('moodle.enabled', false);
+        $active = $this->seedCatalogue();
+        $other = $this->seedCatalogue();
+        $localLecturer = Lecturer::query()->create([
+            'tenant_id' => $active['tenant']->id,
+            'user_id' => User::factory()->create()->id,
+        ]);
+        $foreignLecturer = Lecturer::query()->create([
+            'tenant_id' => $other['tenant']->id,
+            'user_id' => User::factory()->create()->id,
+        ]);
+
+        $assignment = CourseOfferingLecturer::query()->create([
+            'tenant_id' => $other['tenant']->id,
+            'course_offering_id' => $other['offering']->id,
+            'lecturer_id' => $foreignLecturer->id,
+            'role' => 'primary',
+        ]);
+        $localAssignment = CourseOfferingLecturer::query()->create([
+            'tenant_id' => $active['tenant']->id,
+            'course_offering_id' => $active['offering']->id,
+            'lecturer_id' => $foreignLecturer->id,
+            'role' => 'primary',
+        ]);
+
+        $foreignCourseOffering = $active['offering']->replicate();
+        $foreignCourseOffering->forceFill([
+            'course_id' => $other['course']->id,
+            'class_code' => 'FOREIGN-COURSE',
+        ])->saveQuietly();
+
+        $client = $this->createMock(MoodleClient::class);
+        $client->expects($this->never())->method('call');
+        $this->instance(MoodleClient::class, $client);
+        config(['moodle.enabled' => true, 'moodle.readonly' => false]);
+
+        $cases = [
+            [$assignment->id, [], 'assignment outside its tenant'],
+            [$localAssignment->id, [], 'lecturer outside its tenant'],
+            [999999, ['course_offering_id' => $other['offering']->id, 'lecturer_id' => $localLecturer->id], 'offering outside its tenant'],
+            [999999, ['course_offering_id' => $active['offering']->id, 'lecturer_id' => $foreignLecturer->id], 'lecturer outside its tenant'],
+            [999999, ['course_offering_id' => $foreignCourseOffering->id, 'lecturer_id' => $localLecturer->id], 'offering course outside its tenant'],
+        ];
+
+        foreach ($cases as $index => [$assignmentId, $payload, $error]) {
+            $outbox = MoodleSyncOutbox::query()->create([
+                'entity_type' => MoodleOutboxService::ENTITY_LECTURER_ASSIGNMENT,
+                'entity_id' => $assignmentId,
+                'tenant_id' => $active['tenant']->id,
+                'action' => MoodleOutboxService::ACTION_UNASSIGN,
+                'payload' => ['tenant_id' => $active['tenant']->id] + $payload,
+                'dedupe_key' => "lecturer-foreign-{$index}",
+                'status' => MoodleSyncOutbox::STATUS_PENDING,
+            ]);
+
+            Bus::dispatchSync(new ProcessMoodleSyncOutboxJob($outbox->id));
+
+            $this->assertSame(1, $outbox->fresh()->attempts);
+            $this->assertStringContainsString($error, (string) $outbox->fresh()->last_error);
+        }
+    }
+
+    public static function lecturerAssignmentStates(): array
+    {
+        return ['existing' => [false], 'deleted' => [true]];
+    }
+
+    #[DataProvider('lecturerAssignmentStates')]
+    public function test_local_lecturer_assignment_can_sync_with_or_without_existing_row(bool $deleted): void
+    {
+        config()->set('moodle.enabled', false);
+        $active = $this->seedCatalogue();
+        $lecturer = Lecturer::query()->create([
+            'tenant_id' => $active['tenant']->id,
+            'user_id' => User::factory()->create()->id,
+        ]);
+        $assignment = CourseOfferingLecturer::query()->create([
+            'tenant_id' => $active['tenant']->id,
+            'course_offering_id' => $active['offering']->id,
+            'lecturer_id' => $lecturer->id,
+            'role' => 'primary',
+        ]);
+        if ($deleted) {
+            $assignment->delete();
+        }
+
+        $client = $this->createMock(MoodleClient::class);
+        $calls = [];
+        $client->expects($this->exactly(4))->method('call')->willReturnCallback(function (string $function, array $parameters) use (&$calls): array {
+            $calls[] = [$function, $parameters];
+
+            return match ($function) {
+                'core_user_get_users_by_field' => [['id' => 101]],
+                'core_course_get_courses_by_field' => ['courses' => [['id' => 201]]],
+                default => [],
+            };
+        });
+        $this->instance(MoodleClient::class, $client);
+        config(['moodle.enabled' => true, 'moodle.readonly' => false, 'moodle.cohort_sync_enabled' => false]);
+
+        $outbox = MoodleSyncOutbox::query()->create([
+            'entity_type' => MoodleOutboxService::ENTITY_LECTURER_ASSIGNMENT,
+            'entity_id' => $assignment->id,
+            'tenant_id' => $active['tenant']->id,
+            'action' => $deleted ? MoodleOutboxService::ACTION_UNASSIGN : MoodleOutboxService::ACTION_ASSIGN,
+            'payload' => [
+                'tenant_id' => $active['tenant']->id,
+                'course_offering_id' => $active['offering']->id,
+                'lecturer_id' => $lecturer->id,
+            ],
+            'dedupe_key' => 'lecturer-local',
+            'status' => MoodleSyncOutbox::STATUS_PENDING,
+        ]);
+
+        Bus::dispatchSync(new ProcessMoodleSyncOutboxJob($outbox->id));
+
+        $this->assertSame(MoodleSyncOutbox::STATUS_SYNCED, $outbox->fresh()->status);
+        $this->assertSame($deleted ? 'enrol_manual_unenrol_users' : 'enrol_manual_enrol_users', $calls[3][0]);
+        $this->assertSame(101, $calls[3][1]['enrolments'][0]['userid']);
+        $this->assertSame(201, $calls[3][1]['enrolments'][0]['courseid']);
     }
 
     protected function seedCatalogue(): array
