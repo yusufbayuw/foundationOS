@@ -156,6 +156,7 @@ class StockMoveService
         $seq = 1;
 
         while (StockMove::withoutTenantScope()
+            ->withTrashed()
             ->where('tenant_id', $tenantId)
             ->where('move_number', $candidate)
             ->exists()) {

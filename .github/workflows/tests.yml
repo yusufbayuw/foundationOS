@@ -320,3 +320,6 @@ jobs:
           test "$DB_DATABASE" = "foundationos_migration_ci"
           php artisan migrate:fresh --force --no-interaction
           php artisan migrate:status --no-interaction
+
+      - name: Verify receipt stock concurrency on MariaDB
+        run: php artisan test --compact --filter=GoodsReceiptStockConcurrencyTest
