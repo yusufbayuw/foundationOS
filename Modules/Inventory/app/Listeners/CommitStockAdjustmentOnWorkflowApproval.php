@@ -17,22 +17,10 @@ class CommitStockAdjustmentOnWorkflowApproval
     {
         $instance = $event->instance->fresh(['subject']);
 
-        if (! $instance->subject instanceof StockAdjustment) {
+        if ($instance?->status !== WorkflowInstanceStatus::Completed || ! $instance->subject instanceof StockAdjustment) {
             return;
         }
 
-        if ($instance->status !== WorkflowInstanceStatus::Completed) {
-            return;
-        }
-
-        /** @var StockAdjustment $adjustment */
-        $adjustment = $instance->subject;
-
-        if ($adjustment->status === 'committed') {
-            return;
-        }
-
-        $adjustment->forceFill(['status' => 'approved'])->save();
-        $this->adjustmentService->commit($adjustment);
+        $this->adjustmentService->approveAndCommit($instance->subject);
     }
 }

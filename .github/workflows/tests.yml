@@ -314,9 +314,10 @@ jobs:
       - name: Audit all migration identifiers before opening the database
         run: php vendor/bin/phpunit tests/Unit/MigrationIdentifierLengthTest.php --no-coverage --colors=never
 
-      - name: Fresh migration on disposable CI database only
+      - name: Migrate disposable MariaDB and verify stock adjustment approval
         run: |
           test "$APP_ENV" = "testing"
           test "$DB_DATABASE" = "foundationos_migration_ci"
           php artisan migrate:fresh --force --no-interaction
+          php artisan test --compact --filter=StockAdjustmentApprovalReplayTest
           php artisan migrate:status --no-interaction
