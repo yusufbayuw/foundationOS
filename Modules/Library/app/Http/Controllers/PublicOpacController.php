@@ -497,38 +497,47 @@ class PublicOpacController extends Controller
             'notes' => ['nullable', 'string'],
         ]);
 
-        $member = Member::query()
-            ->where('tenant_id', $tenantModel->id)
-            ->whereKey((int) $validated['member_id'])
-            ->when($organizationModel !== null, function (Builder $query) use ($organizationModel): void {
-                $query->where(function (Builder $builder) use ($organizationModel): void {
-                    $builder->whereNull('organization_id')
-                        ->orWhere('organization_id', $organizationModel->id);
-                });
-            })
-            ->firstOrFail();
+        [$member, $copy] = DB::transaction(function () use ($tenantModel, $organizationModel, $policyResolver, $validated, $request): array {
+            $member = Member::query()
+                ->where('tenant_id', $tenantModel->id)
+                ->whereKey((int) $validated['member_id'])
+                ->when($organizationModel !== null, function (Builder $query) use ($organizationModel): void {
+                    $query->where(function (Builder $builder) use ($organizationModel): void {
+                        $builder->whereNull('organization_id')
+                            ->orWhere('organization_id', $organizationModel->id);
+                    });
+                })
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        $copy = BookCopy::query()
-            ->with('book')
-            ->where('tenant_id', $tenantModel->id)
-            ->whereKey((int) $validated['book_copy_id'])
-            ->when($organizationModel !== null, function (Builder $query) use ($organizationModel): void {
-                $query->where(function (Builder $builder) use ($organizationModel): void {
-                    $builder->whereNull('organization_id')
-                        ->orWhere('organization_id', $organizationModel->id);
-                });
-            })
-            ->firstOrFail();
+            $copy = BookCopy::query()
+                ->with('book')
+                ->where('tenant_id', $tenantModel->id)
+                ->whereKey((int) $validated['book_copy_id'])
+                ->when($organizationModel !== null, function (Builder $query) use ($organizationModel): void {
+                    $query->where(function (Builder $builder) use ($organizationModel): void {
+                        $builder->whereNull('organization_id')
+                            ->orWhere('organization_id', $organizationModel->id);
+                    });
+                })
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        abort_if($member->status !== 'active', 422, 'Member tidak aktif untuk transaksi peminjaman.');
-        abort_if($copy->status !== 'available', 422, 'Copy buku ini tidak tersedia untuk dipinjam.');
-        abort_if($copy->book && ! $copy->book->is_active, 422, 'Judul buku ini sedang tidak aktif.');
+            abort_if($member->status !== 'active', 422, 'Member tidak aktif untuk transaksi peminjaman.');
+            abort_if($copy->status !== 'available', 422, 'Copy buku ini tidak tersedia untuk dipinjam.');
+            abort_if(! $copy->book || (int) $copy->book->tenant_id !== (int) $tenantModel->id || ! $copy->book->is_active, 422, 'Judul buku ini sedang tidak aktif.');
 
-        $policy = $policyResolver->resolveForMember($member);
-        abort_if($member->current_loans_count >= $policy['max_books'], 422, 'Batas peminjaman member sudah tercapai.');
+            $activeLoans = Loan::query()
+                ->where('tenant_id', $tenantModel->id)
+                ->whereNull('return_date')
+                ->whereIn('status', ['borrowed', 'overdue']);
 
-        $loan = DB::transaction(function () use ($member, $copy, $policy, $validated, $request): Loan {
-            $loan = Loan::query()->create([
+            abort_if((clone $activeLoans)->where('book_copy_id', $copy->id)->exists(), 422, 'Copy buku ini sudah memiliki peminjaman aktif.');
+
+            $policy = $policyResolver->resolveForMember($member);
+            abort_if($activeLoans->where('member_id', $member->id)->count() >= $policy['max_books'], 422, 'Batas peminjaman member sudah tercapai.');
+
+            Loan::query()->create([
                 'tenant_id' => (int) $member->tenant_id,
                 'organization_id' => $member->organization_id ?? $copy->organization_id,
                 'book_copy_id' => (int) $copy->id,
@@ -547,8 +556,8 @@ class PublicOpacController extends Controller
 
             $copy->forceFill(['status' => 'borrowed'])->save();
 
-            return $loan;
-        });
+            return [$member, $copy];
+        }, 3);
 
         $circulationService->refreshMemberCounters((int) $member->id);
         if ($copy->book_id) {
