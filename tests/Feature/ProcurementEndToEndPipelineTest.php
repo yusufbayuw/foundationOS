@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use DomainException;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Modules\Core\Models\Organization;
 use Modules\Core\Models\SubscriptionPlan;
@@ -11,7 +13,9 @@ use Modules\Core\Models\User;
 use Modules\Finance\Models\ChartOfAccount;
 use Modules\Finance\Models\JournalEntry;
 use Modules\Finance\Services\FinanceControlService;
+use Modules\Procurement\Events\GoodsReceiptConfirmed;
 use Modules\Procurement\Exceptions\ThreeWayMatchException;
+use Modules\Procurement\Models\GoodsReceipt;
 use Modules\Procurement\Models\PurchaseOrder;
 use Modules\Procurement\Models\PurchaseOrderItem;
 use Modules\Procurement\Models\Vendor;
@@ -66,6 +70,46 @@ class ProcurementEndToEndPipelineTest extends TestCase
         $this->assertSame('received', $po->fresh()->status);
         $this->assertSame(4, (int) $poItems[0]->fresh()->quantity_received);
         $this->assertSame(6, (int) $poItems[1]->fresh()->quantity_received);
+    }
+
+    public function test_fully_received_purchase_order_cannot_create_an_empty_second_receipt(): void
+    {
+        [, $po] = $this->makePoWithItems([['Monitor', 2, 5_000_000]]);
+
+        $service = app(GoodsReceiptAutoCreationService::class);
+        $service->receive($po);
+
+        try {
+            $service->receive($po);
+            $this->fail('Expected rejection when no units remain on the PO.');
+        } catch (DomainException $exception) {
+            $this->assertStringContainsString('at least one item', $exception->getMessage());
+        }
+
+        $this->assertSame(1, GoodsReceipt::withoutTenantScope()
+            ->where('purchase_order_id', $po->id)
+            ->count());
+    }
+
+    public function test_closed_order_with_remaining_quantity_does_not_create_or_confirm_a_receipt(): void
+    {
+        [, $po] = $this->makePoWithItems([['Monitor', 2, 5_000_000]]);
+        $service = app(GoodsReceiptAutoCreationService::class);
+        $service->close($po->fresh());
+
+        Event::fake([GoodsReceiptConfirmed::class]);
+
+        try {
+            $service->receive($po);
+            $this->fail('Expected rejection for a closed purchase order.');
+        } catch (DomainException $exception) {
+            $this->assertSame('Closed purchase orders cannot receive goods.', $exception->getMessage());
+        }
+
+        $this->assertSame('closed', $po->fresh()->status);
+        $this->assertSame(0, (int) $po->items()->sole()->quantity_received);
+        $this->assertSame(0, $po->goodsReceipts()->count());
+        Event::assertNotDispatched(GoodsReceiptConfirmed::class);
     }
 
     public function test_vendor_bill_journal_stays_draft_until_balanced_lines_are_added(): void
