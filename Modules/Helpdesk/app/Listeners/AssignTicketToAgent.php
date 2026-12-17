@@ -2,6 +2,8 @@
 
 namespace Modules\Helpdesk\Listeners;
 
+use App\Scopes\TenantScope;
+use Illuminate\Database\Eloquent\Builder;
 use Modules\Core\Models\UserTenantRole;
 use Modules\Helpdesk\Events\TicketCreated;
 use Modules\Helpdesk\Models\Ticket;
@@ -13,78 +15,72 @@ class AssignTicketToAgent
     {
         $ticket = $event->ticket;
 
-        $category = $ticket->ticket_category_id
-            ? TicketCategory::withoutTenantScope()
+        $current = $ticket->getConnection()->transaction(function () use ($ticket): ?Ticket {
+            $current = $ticket->newQuery()
+                ->withoutGlobalScope(TenantScope::class)
                 ->where('tenant_id', $ticket->tenant_id)
-                ->find($ticket->ticket_category_id)
-            : null;
+                ->whereKey($ticket->getKey())
+                ->lockForUpdate()
+                ->first();
 
-        $tenantId = (int) $ticket->tenant_id;
-        $assigneeId = $ticket->assigned_to_user_id
-            ?? $this->eligibleAgentId($tenantId, $category?->default_assignee_user_id)
-            ?? $this->leastLoadedAgentId($tenantId, $category?->getKey());
+            if ($current === null) {
+                return null;
+            }
 
-        $meta = $ticket->meta ?? [];
-        $previousMeta = $meta;
+            $category = $current->ticket_category_id === null ? null : TicketCategory::withoutTenantScope()
+                ->where('tenant_id', $current->tenant_id)
+                ->find($current->ticket_category_id);
 
-        if (! isset($meta['sla_due_at'])) {
-            $meta['sla_due_at'] = now()
+            $openedAt = $current->created_at ?? now();
+            $meta = $current->meta ?? [];
+            $meta['sla_due_at'] ??= $openedAt->copy()
                 ->addHours(max(1, (int) ($category?->resolution_hours ?? 24)))
                 ->toIso8601String();
-        }
-
-        if (! isset($meta['sla_response_due_at'])) {
-            $meta['sla_response_due_at'] = now()
+            $meta['sla_response_due_at'] ??= $openedAt->copy()
                 ->addHours(max(1, (int) ($category?->response_hours ?? 4)))
                 ->toIso8601String();
-        }
 
-        $changes = [];
+            $current->meta = $meta;
+            $current->assigned_to_user_id ??= $this->resolveAssignee((int) $current->tenant_id, $category);
 
-        if ($meta !== $previousMeta) {
-            $changes['meta'] = $meta;
-        }
+            if ($current->isDirty()) {
+                $current->save();
+            }
 
-        if (! $ticket->assigned_to_user_id && $assigneeId) {
-            $changes['assigned_to_user_id'] = $assigneeId;
-        }
+            return $current;
+        });
 
-        if ($changes !== []) {
-            $ticket->update($changes);
+        if ($current !== null) {
+            $ticket->forceFill([
+                'assigned_to_user_id' => $current->assigned_to_user_id,
+                'meta' => $current->meta,
+            ]);
         }
     }
 
-    protected function leastLoadedAgentId(int $tenantId, ?int $categoryId): ?int
+    protected function resolveAssignee(int $tenantId, ?TicketCategory $category): ?int
     {
-        $query = Ticket::withoutTenantScope()
+        $eligible = UserTenantRole::withoutTenantScope()
+            ->active()
             ->where('tenant_id', $tenantId)
-            ->whereIn('status', ['open', 'in_progress'])
-            ->whereNotNull('assigned_to_user_id');
+            ->whereHas('user', fn (Builder $query): Builder => $query->where('status', 'active'));
 
-        if ($categoryId) {
-            $query->where('ticket_category_id', $categoryId);
+        $preferredId = $category?->default_assignee_user_id;
+        if ($preferredId !== null && (clone $eligible)->where('user_id', $preferredId)->exists()) {
+            return (int) $preferredId;
         }
 
-        $row = $query
+        $candidate = Ticket::withoutTenantScope()
+            ->where('tenant_id', $tenantId)
+            ->whereIn('status', ['open', 'in_progress'])
+            ->whereIn('assigned_to_user_id', $eligible->select('user_id'))
+            ->when($category?->getKey(), fn (Builder $query, int $categoryId): Builder => $query->where('ticket_category_id', $categoryId))
             ->selectRaw('assigned_to_user_id, COUNT(*) as open_count')
             ->groupBy('assigned_to_user_id')
             ->orderBy('open_count')
+            ->orderBy('assigned_to_user_id')
             ->first();
 
-        return $this->eligibleAgentId($tenantId, $row?->assigned_to_user_id);
-    }
-
-    protected function eligibleAgentId(int $tenantId, ?int $userId): ?int
-    {
-        if (! $userId) {
-            return null;
-        }
-
-        return UserTenantRole::withoutTenantScope()
-            ->active()
-            ->where('tenant_id', $tenantId)
-            ->where('user_id', $userId)
-            ->whereHas('user', fn ($query) => $query->whereNull('deleted_at'))
-            ->exists() ? $userId : null;
+        return $candidate === null ? null : (int) $candidate->assigned_to_user_id;
     }
 }

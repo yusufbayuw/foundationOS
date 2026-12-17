@@ -6,7 +6,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Modules\Core\Models\Concerns\BelongsToTenant;
 use Modules\Core\Models\Organization;
@@ -63,9 +62,12 @@ class StockAdjustment extends Model implements ProvidesWorkflowContext, StartsWo
         return $this->hasMany(StockAdjustmentLine::class);
     }
 
-    public function workflowInstances(): MorphMany
+    public function workflowInstances(): HasMany
     {
-        return $this->morphMany(WorkflowInstance::class, 'subject', 'subject_type', 'subject_id');
+        // The workflow starter stores class names; older relations can use aliases.
+        return $this->hasMany(WorkflowInstance::class, 'subject_id')
+            ->whereIn('workflow_instances.subject_type', [self::class, $this->getMorphClass()])
+            ->withAttributes(['subject_type' => $this->getMorphClass()], asConditions: false);
     }
 
     public function isLockedForMutation(): bool

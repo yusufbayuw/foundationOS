@@ -1,0 +1,7 @@
+# Temporary Coolsam widget compatibility adapter
+
+Date: 8 December 2026. PR #135. Filament v5.12.1 through v5.12.5 have the required Filesystem parameter on MakeWidgetCommand::handle(). The affected Filament advisory ranges require at least v5.12.1; reverting to the old v5.7 series would reopen security findings. Coolsam v5.1.0 and latest observed v5.3.2 still override handle() without it; upstream 5.x HEAD inspected 1803e9d70f21ce253887bbd3f7ecd726d0c9f6fe also has the old signature.
+
+Use Composer-resolved v5.3.2 and an auditable, hash-checked build-time adapter at scripts/compat/patch-coolsam-widget.php. It modifies only the widget command signature and forwards the Filesystem argument; it leaves module and panel selection and the normal Filament generator intact. It runs in post-autoload-dump BEFORE Artisan package discovery. No changes to production databases, no security audit exclusions and no disabled commands. Vendor source is not committed. If the vendor file differs from the pinned original or patched hash, install fails explicitly rather than rewriting unknown code. Do not use --no-scripts for a release build; verify package discovery and widget generator after install.
+
+Remove the adapter and corresponding composer script when a reviewed upstream Coolsam release supports Filament's signature. Re-run Composer audit, install, package discovery, generator smoke, full CI and operational acceptance. The patch is a temporary maintenance obligation, not a permanent fork or security certification.

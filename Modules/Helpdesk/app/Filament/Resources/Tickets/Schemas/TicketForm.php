@@ -17,25 +17,10 @@ class TicketForm
             Section::make(FilamentUi::text('General information'))->schema([
                 TextInput::make('code')->label(FilamentUi::field('code')),
                 TextInput::make('name')->label(FilamentUi::field('name'))->required(),
-                Select::make('ticket_category_id')
-                    ->label(FilamentUi::field('ticket_category_id'))
-                    ->relationship('category', 'name')
-                    ->searchable()
-                    ->preload(),
                 Select::make('status')->label(FilamentUi::field('status'))->options([
-                    'open' => FilamentUi::text('Open'),
-                    'in_progress' => FilamentUi::text('In progress'),
-                    'resolved' => FilamentUi::text('Resolved'),
-                    'closed' => FilamentUi::text('Closed'),
                     'active' => FilamentUi::text('Active'),
                     'inactive' => FilamentUi::text('Inactive'),
-                ])->default('open')->required(),
-                Select::make('priority')->label(FilamentUi::field('priority'))->options([
-                    'low' => FilamentUi::text('Low'),
-                    'normal' => FilamentUi::text('Normal'),
-                    'high' => FilamentUi::text('High'),
-                    'critical' => FilamentUi::text('Critical'),
-                ])->default('normal')->required(),
+                ])->default('active'),
                 Textarea::make('description')->label(FilamentUi::field('description'))->columnSpanFull(),
             ])->columns(2),
         ]);

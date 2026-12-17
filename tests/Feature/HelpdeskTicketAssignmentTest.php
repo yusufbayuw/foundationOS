@@ -3,10 +3,11 @@
 namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
+use Modules\Core\Models\User;
 use Modules\Core\Models\UserTenantRole;
 use Modules\Helpdesk\Events\TicketCreated;
-use Modules\Helpdesk\Listeners\AssignTicketToAgent;
 use Modules\Helpdesk\Models\Ticket;
 use Modules\Helpdesk\Services\TicketCategoryRegistrationService;
 use Tests\Concerns\CreatesTenantForTests;
@@ -53,13 +54,109 @@ class HelpdeskTicketAssignmentTest extends TestCase
         ])->fresh();
 
         $this->assertSame((int) $user->id, (int) $ticket->assigned_to_user_id);
-        $this->assertNotEmpty($ticket->meta['sla_due_at'] ?? null);
-        $this->assertNotEmpty($ticket->meta['sla_response_due_at'] ?? null);
+        $this->assertSame($ticket->created_at->copy()->addHours(8)->toIso8601String(), $ticket->meta['sla_due_at']);
+        $this->assertSame($ticket->created_at->copy()->addHours(2)->toIso8601String(), $ticket->meta['sla_response_due_at']);
+    }
 
-        $previousMeta = $ticket->meta;
-        app(AssignTicketToAgent::class)->handle(new TicketCreated($ticket));
+    public function test_automatic_assignment_only_runs_through_the_ticket_created_event(): void
+    {
+        ['tenant' => $tenant, 'organization' => $organization, 'user' => $agent] =
+            $this->makeTenantContext(['core', 'helpdesk']);
 
-        $this->assertSame($previousMeta, $ticket->fresh()->meta);
+        $category = app(TicketCategoryRegistrationService::class)->register(
+            tenantId: $tenant->id,
+            organizationId: $organization->id,
+            code: 'NET',
+            name: 'Network',
+            defaultAssigneeUserId: $agent->id,
+        );
+
+        Event::fake([TicketCreated::class]);
+
+        $ticket = Ticket::withoutTenantScope()->create([
+            'tenant_id' => $tenant->id,
+            'organization_id' => $organization->id,
+            'ticket_category_id' => $category->id,
+            'name' => 'Wi-Fi down',
+            'status' => 'open',
+        ])->refresh();
+
+        Event::assertDispatchedOnce(TicketCreated::class);
+        $this->assertNull($ticket->assigned_to_user_id);
+        $this->assertNull($ticket->meta);
+    }
+
+    public function test_replayed_event_preserves_current_assignment_and_sla(): void
+    {
+        ['tenant' => $tenant, 'organization' => $organization, 'user' => $agent] =
+            $this->makeTenantContext(['core', 'helpdesk']);
+
+        $staleTicket = Ticket::withoutEvents(fn () => Ticket::withoutTenantScope()->create([
+            'tenant_id' => $tenant->id,
+            'organization_id' => $organization->id,
+            'name' => 'Projector broken',
+            'status' => 'open',
+            'meta' => ['channel' => 'desk'],
+        ]));
+
+        $current = $staleTicket->fresh();
+        $meta = [
+            'channel' => 'phone',
+            'sla_due_at' => $current->created_at->copy()->addHours(12)->toIso8601String(),
+            'sla_response_due_at' => $current->created_at->copy()->addHour()->toIso8601String(),
+        ];
+        $current->update(['assigned_to_user_id' => $agent->id, 'meta' => $meta]);
+
+        TicketCreated::dispatch($staleTicket);
+
+        $this->assertEquals($meta, $staleTicket->refresh()->meta);
+        $this->assertSame((int) $agent->id, (int) $staleTicket->assigned_to_user_id);
+    }
+
+    public function test_inactive_default_and_lowest_load_are_skipped_in_favour_of_eligible_agent(): void
+    {
+        ['tenant' => $tenant, 'organization' => $organization, 'user' => $agent, 'role' => $role] =
+            $this->makeTenantContext(['core', 'helpdesk']);
+        $inactiveAgent = User::factory()->create(['status' => 'inactive']);
+
+        UserTenantRole::withoutTenantScope()->create([
+            'tenant_id' => $tenant->id,
+            'organization_id' => $organization->id,
+            'tenant_role_id' => $role->id,
+            'user_id' => $inactiveAgent->id,
+        ]);
+
+        $category = app(TicketCategoryRegistrationService::class)->register(
+            tenantId: $tenant->id,
+            organizationId: $organization->id,
+            code: 'NET',
+            name: 'Network',
+            defaultAssigneeUserId: $inactiveAgent->id,
+        );
+
+        $attributes = [
+            'tenant_id' => $tenant->id,
+            'organization_id' => $organization->id,
+            'ticket_category_id' => $category->id,
+            'status' => 'open',
+        ];
+        Ticket::withoutEvents(function () use ($attributes, $inactiveAgent, $agent): void {
+            Ticket::withoutTenantScope()->create($attributes + [
+                'name' => 'Prior ticket',
+                'assigned_to_user_id' => $inactiveAgent->id,
+            ]);
+
+            foreach (['Open ticket one', 'Open ticket two'] as $name) {
+                Ticket::withoutTenantScope()->create($attributes + [
+                    'name' => $name,
+                    'assigned_to_user_id' => $agent->id,
+                ]);
+            }
+        });
+
+        $ticket = Ticket::withoutTenantScope()->create($attributes + ['name' => 'Current ticket'])->refresh();
+
+        $this->assertSame((int) $agent->id, (int) $ticket->assigned_to_user_id);
     }
 
     public function test_no_available_agent_still_records_resolution_and_response_sla(): void
@@ -75,8 +172,8 @@ class HelpdeskTicketAssignmentTest extends TestCase
         ])->fresh();
 
         $this->assertNull($ticket->assigned_to_user_id);
-        $this->assertNotEmpty($ticket->meta['sla_due_at'] ?? null);
-        $this->assertNotEmpty($ticket->meta['sla_response_due_at'] ?? null);
+        $this->assertSame($ticket->created_at->copy()->addHours(24)->toIso8601String(), $ticket->meta['sla_due_at']);
+        $this->assertSame($ticket->created_at->copy()->addHours(4)->toIso8601String(), $ticket->meta['sla_response_due_at']);
     }
 
     public function test_foreign_tenant_default_agent_is_not_auto_assigned(): void

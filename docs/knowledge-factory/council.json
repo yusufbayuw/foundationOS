@@ -1,0 +1,202 @@
+{
+  "schema_version": 1,
+  "roles": [
+    {
+      "id": "governance",
+      "title": "Foundation governance specialist",
+      "kind": "domain",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "accounting",
+      "title": "Financial accounting specialist",
+      "kind": "domain",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "management",
+      "title": "Management accounting specialist",
+      "kind": "domain",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "payroll",
+      "title": "Tax and payroll specialist",
+      "kind": "domain",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "hr",
+      "title": "Human capital specialist",
+      "kind": "domain",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "procurement",
+      "title": "Procurement specialist",
+      "kind": "domain",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "inventory",
+      "title": "Inventory specialist",
+      "kind": "domain",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "asset",
+      "title": "Asset management specialist",
+      "kind": "domain",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "facility",
+      "title": "Facility management specialist",
+      "kind": "domain",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "k12",
+      "title": "K-12 education specialist",
+      "kind": "domain",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "highered",
+      "title": "Higher education specialist",
+      "kind": "domain",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "assessment",
+      "title": "Assessment specialist",
+      "kind": "domain",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "library",
+      "title": "Library science specialist",
+      "kind": "domain",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "quality",
+      "title": "Quality management specialist",
+      "kind": "domain",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "risk",
+      "title": "Risk and internal audit specialist",
+      "kind": "domain",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "legal",
+      "title": "Legal and compliance specialist",
+      "kind": "domain",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "business",
+      "title": "Institutional business specialist",
+      "kind": "domain",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "architect",
+      "title": "Enterprise architect",
+      "kind": "engineering",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "analyst",
+      "title": "Business process analyst",
+      "kind": "engineering",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "database",
+      "title": "Database architect",
+      "kind": "engineering",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "engineer",
+      "title": "Laravel and Filament engineer",
+      "kind": "engineering",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "ux",
+      "title": "UI/UX specialist",
+      "kind": "engineering",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "security",
+      "title": "Security engineer",
+      "kind": "engineering",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "qa",
+      "title": "Quality assurance engineer",
+      "kind": "engineering",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "ops",
+      "title": "DevOps and SRE engineer",
+      "kind": "engineering",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "privacy",
+      "title": "Privacy and safeguarding specialist",
+      "kind": "domain",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "health",
+      "title": "School health services specialist",
+      "kind": "domain",
+      "authority": "advisory; not a licensed professional or human approval"
+    },
+    {
+      "id": "counseling",
+      "title": "School counseling specialist",
+      "kind": "domain",
+      "authority": "advisory; not a licensed professional or human approval"
+    }
+  ],
+  "cross_review": {
+    "high_risk": [
+      "security",
+      "qa",
+      "analyst"
+    ],
+    "financial": [
+      "accounting",
+      "management",
+      "payroll"
+    ],
+    "student_sensitive": [
+      "privacy",
+      "security",
+      "qa"
+    ],
+    "release": [
+      "ops",
+      "qa"
+    ]
+  },
+  "execution": {
+    "agent_roles_are_logical": true,
+    "observed_gateway_agent": "codex1",
+    "second_worker": "UNVERIFIED",
+    "initial_max_concurrent_heavy_jobs": 1,
+    "require_independent_review": true,
+    "no_production_access": true
+  }
+}

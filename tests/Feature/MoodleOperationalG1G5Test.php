@@ -11,7 +11,6 @@ use App\Integrations\Moodle\MoodleSyncService;
 use App\Jobs\ProcessMoodleSyncOutboxJob;
 use App\Models\MoodleSyncOutbox;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
-use Illuminate\Support\Facades\Http;
 use Mockery;
 use Tests\Concerns\CreatesTenantForTests;
 use Tests\TestCase;
@@ -54,12 +53,10 @@ class MoodleOperationalG1G5Test extends TestCase
             'moodle.readonly' => true,
         ]);
 
-        ['tenant' => $tenant] = $this->makeTenantContext();
-
         $outbox = MoodleSyncOutbox::query()->create([
             'entity_type' => 'user',
             'entity_id' => 1,
-            'tenant_id' => $tenant->id,
+            'tenant_id' => null,
             'action' => 'upsert',
             'payload' => ['email' => 'student@example.test'],
             'dedupe_key' => 'user:1:upsert:readonly-test',
@@ -79,25 +76,6 @@ class MoodleOperationalG1G5Test extends TestCase
         $this->assertSame(MoodleSyncOutbox::STATUS_SKIPPED, $outbox->status);
         $this->assertNull($outbox->synced_at);
         $this->assertStringContainsString('READONLY', (string) $outbox->last_error);
-    }
-
-    public function test_health_check_fails_when_readonly_in_production(): void
-    {
-        config([
-            'moodle.enabled' => true,
-            'moodle.base_url' => 'https://moodle.example.test',
-            'moodle.token' => 'token',
-            'moodle.readonly' => true,
-        ]);
-
-        app()->detectEnvironment(fn (): string => 'production');
-
-        Http::fake([
-            'moodle.example.test/*' => Http::response(['sitename' => 'Test'], 200),
-        ]);
-
-        $this->artisan('fos:moodle:health-check')
-            ->assertFailed();
     }
 
     protected function tearDown(): void

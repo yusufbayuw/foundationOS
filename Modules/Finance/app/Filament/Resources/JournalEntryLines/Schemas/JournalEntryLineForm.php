@@ -22,7 +22,8 @@ class JournalEntryLineForm
                         TenantField::make(),
                         Select::make('journal_entry_id')
                             ->label(FilamentUi::field('journal_entry_id'))
-                            ->relationship('journalEntry', 'id')
+                            ->relationship('journalEntry', 'entry_number', modifyQueryUsing: fn ($query) => $query->where('is_posted', false)->where('is_reversed', false))
+                            ->searchable()
                             ->required(),
                         Select::make('chart_of_account_id')
                             ->label(FilamentUi::field('chart_of_account_id'))
