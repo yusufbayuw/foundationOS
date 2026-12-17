@@ -128,6 +128,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Check CI application key configuration
+        run: python3 scripts/security/check-ci-app-key.py
+
       - name: Show CI context
         run: |
           echo "Commit: $GITHUB_SHA"

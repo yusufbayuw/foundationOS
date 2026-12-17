@@ -2,7 +2,9 @@
 
 namespace Modules\Workflow\Services;
 
+use App\Support\CurrentTenant;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\DB;
 use Modules\Core\Models\User;
 use Modules\Workflow\Contracts\ProvidesWorkflowContext;
@@ -12,6 +14,7 @@ use Modules\Workflow\Contracts\WorkflowSlaService;
 use Modules\Workflow\Enums\WorkflowInstanceStatus;
 use Modules\Workflow\Enums\WorkflowLogType;
 use Modules\Workflow\Events\WorkflowStarted;
+use Modules\Workflow\Exceptions\WorkflowAuthorizationException;
 use Modules\Workflow\Exceptions\WorkflowConfigurationException;
 use Modules\Workflow\Models\Workflow;
 use Modules\Workflow\Models\WorkflowAutomatedAction;
@@ -27,9 +30,33 @@ class DatabaseWorkflowInstanceStarter implements WorkflowInstanceStarter
 
     public function start(Workflow $workflow, User $requester, array $context = [], ?Model $subject = null, ?User $startedBy = null): WorkflowInstance
     {
+        // Validate the existing class-name storage contract before any writes.
+        // Strict morph lookup must not fail only after the instance is committed.
+        if ($subject !== null && Relation::getMorphedModel($subject::class) !== $subject::class) {
+            throw new WorkflowConfigurationException('Workflow subject type is not registered.');
+        }
+
         /** @var WorkflowInstance $instance */
         $instance = DB::transaction(function () use ($workflow, $requester, $context, $subject, $startedBy): WorkflowInstance {
             $workflow = $workflow->fresh(['steps.outgoingTransitions', 'transitions', 'automatedActions']);
+            $activeTenantId = app(CurrentTenant::class)->id();
+
+            if ($activeTenantId !== null && (string) $activeTenantId !== (string) $workflow->tenant_id) {
+                throw new WorkflowAuthorizationException('Workflow is outside the active tenant.');
+            }
+
+            if ($subject !== null) {
+                if (filled($workflow->subject_type) && Relation::getMorphedModel($workflow->subject_type) !== $subject::class) {
+                    throw new WorkflowConfigurationException('Workflow subject does not match the definition.');
+                }
+
+                if (! $subject->exists || $subject->isDirty('tenant_id')
+                    || (string) $subject->getAttribute('tenant_id') !== (string) $workflow->tenant_id
+                    || ! $subject->newQuery()->whereKey($subject->getKey())->where($subject->qualifyColumn('tenant_id'), $workflow->tenant_id)->exists()) {
+                    throw new WorkflowAuthorizationException('Workflow subject is outside the workflow tenant or is not persisted.');
+                }
+            }
+
             $initialStep = $workflow->steps()->where('is_initial', true)->orderBy('sort_order')->first();
 
             if (! $initialStep instanceof WorkflowStep) {

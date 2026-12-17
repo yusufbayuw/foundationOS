@@ -567,3 +567,7 @@ Key config options in `config/activitylog.php`:
 - `actions.clean_log`: Action class for cleaning old activities
 
 </laravel-boost-guidelines>
+
+## FoundationOS domain knowledge and release gates
+
+For domain/business changes, follow `docs/knowledge-factory/README.md` and its governance/evidence protocol. Do not infer institutional policy or legal/accounting correctness solely from existing code. Reconcile existing issues/PRs before starting, record source and rule IDs plus independently derived acceptance tests, respect private-data boundaries, and never self-certify or promote maturity without review evidence. Run `python3 scripts/validate-knowledge-factory.py` when updating the module registry. No automatic merge or production deployment.
