@@ -3,6 +3,7 @@
 namespace Modules\School\Filament\Resources\ViolationTypes\Schemas;
 
 use App\Scopes\TenantScope;
+use Closure;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -11,6 +12,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Validation\Rule;
 use Modules\Core\Filament\Support\TenantField;
 use Modules\Core\Models\Organization;
@@ -35,13 +37,15 @@ class ViolationTypeForm
                                 'name',
                                 fn (Builder $query, ?ViolationType $record): Builder => $query
                                     ->withoutGlobalScope(TenantScope::class)
-                                    ->where($query->qualifyColumn('tenant_id'), self::tenantId($record)),
+                                    ->withTrashed()
+                                    ->where($query->qualifyColumn('tenant_id'), self::tenantId($record))
+                                    ->where(self::activeOrLinkedOrganization($record)),
                             )
                             ->rules(fn (?ViolationType $record): array => [
                                 'integer',
                                 Rule::exists(Organization::class, 'id')
                                     ->where('tenant_id', self::tenantId($record))
-                                    ->withoutTrashed(),
+                                    ->where(self::activeOrLinkedOrganization($record)),
                             ]),
                         TextInput::make('code')
                             ->label(FilamentUi::field('code'))
@@ -82,6 +86,13 @@ class ViolationTypeForm
                             ->columnSpanFull(),
                     ]),
             ]);
+    }
+
+    private static function activeOrLinkedOrganization(?ViolationType $record): Closure
+    {
+        return fn (Builder|QueryBuilder $query) => $query
+            ->whereNull('organizations.deleted_at')
+            ->orWhere('organizations.id', $record?->getRawOriginal('organization_id'));
     }
 
     private static function tenantId(?ViolationType $record): int|string|null
