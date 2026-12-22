@@ -52,6 +52,33 @@ class LibraryCheckoutIntegrityTest extends TestCase
         $this->assertSame('available', $secondCopy->refresh()->status);
     }
 
+    public function test_organization_renewal_preserves_the_due_date_after_the_limit_is_reached(): void
+    {
+        $this->freezeTime();
+        [$member, $copy] = $this->prepareCheckout();
+        $parameters = [
+            'tenant' => $member->tenant->code,
+            'organization' => $member->organization->code,
+        ];
+        $this->post(route('library.opac.organization.circulation.checkout', $parameters), [
+            'member_id' => $member->id,
+            'book_copy_id' => $copy->id,
+        ])->assertRedirect();
+
+        $loan = $member->loans()->sole();
+        $loan->update(['extension_count' => $loan->max_extensions - 1]);
+        $expectedDueDate = $loan->due_date->copy()->addDays($member->loan_period_days)->toDateString();
+        $route = route('library.opac.organization.circulation.extend', $parameters);
+        $payload = ['loan_id' => $loan->id];
+
+        $this->post($route, $payload)->assertRedirect();
+        $this->post($route, $payload)->assertUnprocessable();
+
+        $loan->refresh();
+        $this->assertSame($loan->max_extensions, $loan->extension_count);
+        $this->assertSame($expectedDueDate, $loan->due_date->toDateString());
+    }
+
     /**
      * @return array{Member, BookCopy, BookCopy}
      */
@@ -67,6 +94,7 @@ class LibraryCheckoutIntegrityTest extends TestCase
             'user_id' => $staff->id,
             'status' => 'active',
             'max_books' => $maxBooks,
+            'loan_period_days' => 7,
         ]);
 
         $book = Book::query()->create([

@@ -617,33 +617,36 @@ class PublicOpacController extends Controller
             'loan_id' => ['required', 'integer'],
         ]);
 
-        $loan = Loan::query()
-            ->with(['member', 'bookCopy'])
-            ->where('tenant_id', $tenantModel->id)
-            ->whereKey((int) $validated['loan_id'])
-            ->when($organizationModel !== null, function (Builder $query) use ($organizationModel): void {
-                $query->where(function (Builder $builder) use ($organizationModel): void {
-                    $builder->whereNull('organization_id')
-                        ->orWhere('organization_id', $organizationModel->id);
-                });
-            })
-            ->firstOrFail();
+        DB::transaction(function () use ($validated, $tenantModel, $policyResolver, $organizationModel): void {
+            $loan = Loan::query()
+                ->with('member')
+                ->where('tenant_id', $tenantModel->id)
+                ->whereKey((int) $validated['loan_id'])
+                ->when($organizationModel !== null, function (Builder $query) use ($organizationModel): void {
+                    $query->where(function (Builder $builder) use ($organizationModel): void {
+                        $builder->whereNull('organization_id')
+                            ->orWhere('organization_id', $organizationModel->id);
+                    });
+                })
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        abort_if(! $loan->isActive(), 422, 'Loan ini tidak lagi aktif untuk diperpanjang.');
-        abort_if(! $loan->member, 422, 'Member untuk loan ini tidak ditemukan.');
+            abort_if(! $loan->isActive(), 422, 'Loan ini tidak lagi aktif untuk diperpanjang.');
+            abort_if(! $loan->member, 422, 'Member untuk loan ini tidak ditemukan.');
 
-        $policy = $policyResolver->resolveForMember($loan->member);
-        abort_if((int) $loan->extension_count >= (int) $policy['max_extensions'], 422, 'Batas perpanjangan untuk loan ini sudah tercapai.');
+            $policy = $policyResolver->resolveForMember($loan->member);
+            abort_if((int) $loan->extension_count >= (int) $policy['max_extensions'], 422, 'Batas perpanjangan untuk loan ini sudah tercapai.');
 
-        $baseDate = $loan->due_date && $loan->due_date->isFuture()
-            ? $loan->due_date->copy()
-            : now();
+            $baseDate = $loan->due_date && $loan->due_date->isFuture()
+                ? $loan->due_date->copy()
+                : now();
 
-        $loan->forceFill([
-            'due_date' => $baseDate->addDays($policy['loan_period_days'])->toDateString(),
-            'extension_count' => (int) $loan->extension_count + 1,
-            'status' => 'borrowed',
-        ])->save();
+            $loan->forceFill([
+                'due_date' => $baseDate->addDays($policy['loan_period_days'])->toDateString(),
+                'extension_count' => (int) $loan->extension_count + 1,
+                'status' => 'borrowed',
+            ])->save();
+        });
 
         return redirect()->back()->with('status', 'Perpanjangan loan berhasil diproses.');
     }
