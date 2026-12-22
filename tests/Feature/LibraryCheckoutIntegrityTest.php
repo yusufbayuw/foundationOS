@@ -79,6 +79,35 @@ class LibraryCheckoutIntegrityTest extends TestCase
         $this->assertSame($expectedDueDate, $loan->due_date->toDateString());
     }
 
+    public function test_organization_quick_return_replay_keeps_a_subsequent_checkout_borrowed(): void
+    {
+        [$member, $copy] = $this->prepareCheckout();
+        $parameters = [
+            'tenant' => $member->tenant->code,
+            'organization' => $member->organization->code,
+        ];
+        $checkoutRoute = route('library.opac.organization.circulation.checkout', $parameters);
+        $checkout = ['member_id' => $member->id, 'book_copy_id' => $copy->id];
+        $this->post($checkoutRoute, $checkout)->assertRedirect();
+
+        $returnedLoan = $member->loans()->sole();
+        $returnRoute = route('library.opac.organization.circulation.return', $parameters);
+        $return = ['loan_id' => $returnedLoan->id];
+        $this->post($returnRoute, $return)->assertRedirect();
+
+        $returnedLoan->refresh();
+        $this->assertSame('returned', $returnedLoan->status);
+        $this->assertSame((int) $member->user_id, (int) $returnedLoan->returned_by);
+        $this->assertSame('available', $copy->refresh()->status);
+
+        $this->post($checkoutRoute, $checkout)->assertRedirect();
+        $this->post($returnRoute, $return)->assertUnprocessable();
+
+        $activeLoan = $member->loans()->whereNull('return_date')->sole();
+        $this->assertSame('borrowed', $activeLoan->status);
+        $this->assertSame('borrowed', $copy->refresh()->status);
+    }
+
     /**
      * @return array{Member, BookCopy, BookCopy}
      */

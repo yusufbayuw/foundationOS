@@ -573,30 +573,32 @@ class PublicOpacController extends Controller
             'loan_id' => ['required', 'integer'],
         ]);
 
-        $loan = Loan::query()
-            ->with(['member', 'bookCopy'])
-            ->where('tenant_id', $tenantModel->id)
-            ->whereKey((int) $validated['loan_id'])
-            ->when($organizationModel !== null, function (Builder $query) use ($organizationModel): void {
-                $query->where(function (Builder $builder) use ($organizationModel): void {
-                    $builder->whereNull('organization_id')
-                        ->orWhere('organization_id', $organizationModel->id);
-                });
-            })
-            ->firstOrFail();
+        [$loan, $copy] = DB::transaction(function () use ($validated, $tenantModel, $organizationModel): array {
+            $loan = Loan::query()
+                ->where('tenant_id', $tenantModel->id)
+                ->whereKey((int) $validated['loan_id'])
+                ->when($organizationModel !== null, function (Builder $query) use ($organizationModel): void {
+                    $query->where(function (Builder $builder) use ($organizationModel): void {
+                        $builder->whereNull('organization_id')
+                            ->orWhere('organization_id', $organizationModel->id);
+                    });
+                })
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        abort_if(! $loan->isActive(), 422, 'Loan ini tidak lagi aktif untuk proses pengembalian.');
+            abort_if(! $loan->isActive(), 422, 'Loan ini tidak lagi aktif untuk proses pengembalian.');
 
-        DB::transaction(function () use ($loan): void {
+            $copy = $loan->bookCopy()->lockForUpdate()->first();
+
             $loan->forceFill([
                 'return_date' => now()->toDateString(),
                 'returned_by' => auth()->id(),
                 'status' => 'returned',
             ])->save();
 
-            if ($loan->bookCopy) {
-                $loan->bookCopy->forceFill(['status' => 'available'])->save();
-            }
+            $copy?->forceFill(['status' => 'available'])->save();
+
+            return [$loan, $copy];
         });
 
         $circulationService->recalculateLoanFine($loan->fresh(['member', 'bookCopy.book']));
@@ -604,8 +606,8 @@ class PublicOpacController extends Controller
         if ($loan->member_id) {
             $circulationService->refreshMemberCounters((int) $loan->member_id);
         }
-        if ($loan->bookCopy?->book_id) {
-            $circulationService->refreshBookAvailability((int) $loan->bookCopy->book_id);
+        if ($copy?->book_id) {
+            $circulationService->refreshBookAvailability((int) $copy->book_id);
         }
 
         return redirect()->back()->with('status', 'Pengembalian cepat berhasil diproses.');
