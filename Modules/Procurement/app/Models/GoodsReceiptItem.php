@@ -31,6 +31,7 @@ class GoodsReceiptItem extends Model
             'quantity_received' => 'integer',
             'quantity_accepted' => 'integer',
             'quantity_rejected' => 'integer',
+            'stock_posted' => 'boolean',
             'unit_price' => 'decimal:2',
             'total_amount' => 'decimal:2',
         ];

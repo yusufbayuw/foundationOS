@@ -18,6 +18,7 @@ use Modules\Inventory\Models\StockLevel;
 use Modules\Inventory\Models\StockMove;
 use Modules\Inventory\Services\StockMoveService;
 use Modules\Inventory\Services\WarehouseResolver;
+use Modules\Procurement\Events\GoodsReceiptConfirmed;
 use Modules\Procurement\Models\ProcurementItem;
 use Modules\Procurement\Models\PurchaseOrder;
 use Modules\Procurement\Models\PurchaseOrderItem;
@@ -58,6 +59,44 @@ class InventoryProcurementIntegrationTest extends TestCase
         $this->assertEqualsWithDelta(10.0, (float) $level->quantity_on_hand, 0.01);
         $this->assertSame((int) $tenant->id, (int) $level->tenant_id);
         $this->assertSame((int) $receipt->items->first()->id, (int) $moves->first()->reference_id);
+    }
+
+    public function test_replayed_receipt_confirmation_does_not_post_stock_twice(): void
+    {
+        $this->freezeTime();
+
+        [$tenant, $po] = $this->makePoWithProcurementItem('Receipt replay supply', 5, 10);
+        $service = app(GoodsReceiptAutoCreationService::class);
+        $firstReceipt = $service->receive($po, [$po->items->sole()->getKey() => 2]);
+        $firstLine = $firstReceipt->items->sole();
+        $moves = StockMove::withoutTenantScope()
+            ->withTrashed()
+            ->where('tenant_id', $tenant->getKey())
+            ->where('move_type', StockMoveType::In);
+
+        $firstMove = (clone $moves)->sole();
+        $level = StockLevel::withoutTenantScope()
+            ->where('stock_item_id', $firstMove->stock_item_id)
+            ->sole();
+
+        GoodsReceiptConfirmed::dispatch($firstReceipt);
+        $this->assertSame(1, (clone $moves)->count());
+        $this->assertSame(2.0, (float) $level->refresh()->quantity_on_hand);
+
+        $firstLine->forceFill(['stock_posted' => false])->save();
+        $firstMove->delete();
+        GoodsReceiptConfirmed::dispatch($firstReceipt);
+        $this->assertTrue($firstLine->refresh()->stock_posted);
+        $this->assertSame(1, (clone $moves)->count());
+        $this->assertSame(2.0, (float) $level->refresh()->quantity_on_hand);
+
+        $secondReceipt = $service->receive($po);
+        $this->assertSame(2, (clone $moves)->count());
+        $this->assertSame([
+            (int) $firstLine->getKey(),
+            (int) $secondReceipt->items->sole()->getKey(),
+        ], $moves->orderBy('id')->pluck('reference_id')->map(fn ($id): int => (int) $id)->all());
+        $this->assertSame(5.0, (float) $level->refresh()->quantity_on_hand);
     }
 
     public function test_stock_in_posts_balanced_journal_lines_when_coa_exists(): void
